@@ -175,10 +175,61 @@ pub fn is_default_adjustments(adjustments: &Value) -> bool {
     map.iter().all(|(key, value)| match key.as_str() {
         BASELINE_EXPOSURE_KEY => true,
         "activeTools" => is_null_or_all_true(value),
+        // 大师配方身份字段：前端保存路径（normalizeLoadedAdjustments）恒写入
+        // recipeId/recipeStrength/recipeSettingsVersion，且 defaultAdjustments.json
+        // 中没有这三个键——不在此处放行会让“完全未编辑”的照片永远判定为
+        // 非默认，sidecar 无法自动清理（v2.1.25 配方逻辑值模型引入的回归）。
+        // 中性值（null / 100 / null）视为默认的一部分；挂载配方（recipeId
+        // 非空或强度≠100）保守视为非默认，保留配方关联与物化卸除语义。
+        "recipeId" | "recipeSettingsVersion" => value.is_null(),
+        "recipeStrength" => value.as_f64() == Some(100.0),
         _ => defaults
             .get(key)
             .is_some_and(|default| json_values_equal(value, default)),
     })
+}
+
+#[cfg(test)]
+mod default_adjustments_tests {
+    use super::is_default_adjustments;
+    use serde_json::json;
+
+    /// 中性配方身份字段（normalizeLoadedAdjustments 恒写入的 null/100/null）
+    /// 不得让未编辑照片被判定为“已编辑”——否则 sidecar 永不自动清理。
+    #[test]
+    fn neutral_recipe_identity_counts_as_default() {
+        let adjustments = json!({
+            "baselineExposure": true,
+            "recipeId": null,
+            "recipeStrength": 100,
+            "recipeSettingsVersion": null,
+        });
+        assert!(is_default_adjustments(&adjustments));
+    }
+
+    /// 挂载配方（即使所有控制项仍是默认）保守保留 sidecar。
+    #[test]
+    fn mounted_recipe_is_not_default() {
+        let adjustments = json!({
+            "baselineExposure": true,
+            "recipeId": "hamada_daylight_v2",
+            "recipeStrength": 100,
+            "recipeSettingsVersion": 4,
+        });
+        assert!(!is_default_adjustments(&adjustments));
+    }
+
+    /// 非默认强度（含 0% 物化态之外的手动值）判定为非默认。
+    #[test]
+    fn adjusted_recipe_strength_is_not_default() {
+        let adjustments = json!({
+            "baselineExposure": true,
+            "recipeId": null,
+            "recipeStrength": 150,
+            "recipeSettingsVersion": null,
+        });
+        assert!(!is_default_adjustments(&adjustments));
+    }
 }
 
 fn uses_baseline_exposure(adjustments: &Value) -> bool {
