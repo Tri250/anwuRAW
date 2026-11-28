@@ -57,6 +57,7 @@ import {
   MaskContainer,
 } from '../../../utils/adjustments';
 import { hasAiSubMasks, mergeAiMaskResults, stripAiMaskResults } from '../../../utils/maskUtils';
+import { toEffectiveAdjustments } from '../../../utils/masterRecipes';
 import { Invokes, OPTION_SEPARATOR, Panel, Preset, SelectedImage } from '../../ui/AppProperties';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
@@ -638,7 +639,11 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       }
 
       try {
-        const fullPresetAdjustments = { ...INITIAL_ADJUSTMENTS, ...preset.adjustments };
+        // 预设若携带大师配方，预览同样按配方强度渲染（有效值），与主预览一致。
+        const fullPresetAdjustments = toEffectiveAdjustments({
+          ...INITIAL_ADJUSTMENTS,
+          ...preset.adjustments,
+        } as Adjustments);
         const imageData: Uint8Array = await invoke(Invokes.GeneratePresetPreview, {
           jsAdjustments: fullPresetAdjustments,
         });
@@ -719,7 +724,11 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       const pathAtStart = currentImagePathRef.current;
 
       try {
-        const fullPresetAdjustments: any = { ...INITIAL_ADJUSTMENTS, ...preset.adjustments };
+        // 同上：携带大师配方的预设按有效值生成预览。
+        const fullPresetAdjustments: any = toEffectiveAdjustments({
+          ...INITIAL_ADJUSTMENTS,
+          ...preset.adjustments,
+        } as Adjustments);
         const imageData: Uint8Array = await invoke(Invokes.GeneratePresetPreview, {
           jsAdjustments: fullPresetAdjustments,
         });
@@ -1148,7 +1157,8 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     try {
       await invoke(Invokes.ExportXmpSidecar, {
         imagePath: selectedImage.path,
-        jsAdjustments: adjustments,
+        // XMP 是交给外部工具的转移格式：写有效值，外部软件看到的效果与预览一致。
+        jsAdjustments: toEffectiveAdjustments(adjustments),
         overwrite: true,
       });
       toast.success(t('editor.presets.toasts.xmpExportSuccess'));

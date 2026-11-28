@@ -266,15 +266,32 @@ pub fn rgb_to_lms() -> Mat3 {
     (BRADFORD * primaries_to_xyz_matrix(&PRIMARIES_SRGB, WP_D65).as_dmat3()).as_mat3()
 }
 
-pub fn from_adjustments(adjustments: &Value, as_shot: WhiteBalance) -> WhiteBalance {
+/// 当前编辑是否挂着大师配方（前端 payload 携带 recipeId）。
+/// 配方的 tint 是「相对相机 WB 的逻辑偏移」，与 RawLab AdjustmentTransferWB 的
+/// relative 语义对应；非配方路径保持绝对偏移语义不变。
+pub fn recipe_active(adjustments: &Value) -> bool {
     adjustments
+        .get("recipeId")
+        .and_then(|v| v.as_str())
+        .map(|id| !id.is_empty())
+        .unwrap_or(false)
+}
+
+pub fn from_adjustments(adjustments: &Value, as_shot: WhiteBalance, is_raw: bool) -> WhiteBalance {
+    let custom = adjustments
         .get("whiteBalance")
-        .and_then(|v| serde_json::from_value::<WhiteBalance>(v.clone()).ok())
-        .unwrap_or(as_shot)
-        .shifted(
-            adjustments["temperature"].as_f64().unwrap_or(0.0),
-            adjustments["tint"].as_f64().unwrap_or(0.0),
-        )
+        .and_then(|v| serde_json::from_value::<WhiteBalance>(v.clone()).ok());
+    let base = custom.unwrap_or(as_shot);
+    let relative_temperature = adjustments["temperature"].as_f64().unwrap_or(0.0);
+    let mut relative_tint = adjustments["tint"].as_f64().unwrap_or(0.0);
+    // RAW + 大师配方：前端已把配方 tint 乘上强度写进来，但自定义 WB 作为基准时
+    // 需要把基准 rebase 回相机 tint，使最终 tint = 相机 tint + 逻辑偏移 × 强度
+    // （RawLab: the recipe tint is stored as a delta from the camera tint）。
+    // 非 RAW 文件不做 rebase（RawLab 对非 RAW 一律走相机模式）。
+    if is_raw && custom.is_some() && recipe_active(adjustments) {
+        relative_tint += (as_shot.tint - base.tint) / TINT_PER_RELATIVE_UNIT;
+    }
+    base.shifted(relative_temperature, relative_tint)
 }
 
 pub fn pick_white_balance(sample: [f64; 3], current: WhiteBalance) -> Option<WhiteBalance> {

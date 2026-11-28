@@ -595,6 +595,8 @@
       "lutIntensity": "LUT 강도",
       "masterLuts": "마스터 LUT",
       "normalFailed": "노멀 맵 생성 실패",
+      "recipeClear": "레시피 지우기",
+      "recipeStrength": "레시피 강도",
       "relightHint": "조명을 추가하거나 선택한 후 위치와 매개변수를 조정하세요",
       "vignette": "비네트",
       "vignetteFeather": "페더",
@@ -1206,6 +1208,11 @@
       "filmHint": "내장 필름 룩을 선택해 현재 사진에 바로 적용합니다.",
       "loadingLuts": "LUT 불러오는 중...",
       "missingLut": "{{name}}의 LUT를 찾을 수 없어 색상 파라미터만 적용했습니다.",
+      "names": {
+        "hamadaDaylightV2": "Hamada Hideaki",
+        "takahiroSakaiBlue": "Sakai Takahiro",
+        "takashiYasuiZen": "Yasui Takashi"
+      },
       "openTooltip": "마스터 및 필름 레시피",
       "tabs": {
         "film": "필름 룩",
@@ -2069,6 +2076,7 @@
         "negativeConversion": "네거티브 변환",
         "noiseReduction": "노이즈 감소",
         "presence": "외관",
+        "recipe": "마스터 레시피",
         "relight": "리라이트",
         "sharpness": "선명도",
         "transformRotation": "변형 및 회전",

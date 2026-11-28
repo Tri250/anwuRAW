@@ -1,5 +1,6 @@
 import { useEditorStore } from '../store/useEditorStore';
 import { Adjustments } from './adjustments';
+import { toEffectiveAdjustments } from './masterRecipes';
 
 const CACHED_EFFECT_MAP_PREFIX = '__cached__:';
 const EFFECT_MAP_KEYS = ['lensBlurDepthMap', 'fogDepthMap', 'relightNormalMap'] as const;
@@ -27,7 +28,9 @@ export interface AdjustmentsPayload {
 }
 
 export const prepareAdjustmentsPayload = (adjustments: Adjustments): AdjustmentsPayload => {
-  const { lensBlurDepthMap, fogDepthMap, relightNormalMap, aiPatches, ...rest } = adjustments;
+  // 大师配方强度在送管线前统一换算：store 保存逻辑值，渲染消费有效值
+  // （RawLab recipeScale 语义，见 utils/masterRecipes.ts）。
+  const { lensBlurDepthMap, fogDepthMap, relightNormalMap, aiPatches, ...rest } = toEffectiveAdjustments(adjustments);
   const payload: any = structuredClone(rest);
   payload.aiPatches = Array.isArray(aiPatches)
     ? aiPatches.map(({ patchData, ...patch }: any) => ({ ...structuredClone(patch), patchData }))

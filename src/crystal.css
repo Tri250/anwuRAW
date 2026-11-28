@@ -1160,6 +1160,48 @@ html.android body > .global-tooltip {
 .cx-lut-thumb.active .cx-lut-name {
   color: var(--cx-accent);
 }
+/* v2.1.25: 大师配方条区（副标题 + 激活态摘要/强度/复位） */
+.cx-lut-sub {
+  max-width: 64px;
+  font-size: 8.5px;
+  line-height: 1.25;
+  color: var(--cx-muted);
+  opacity: 0.75;
+  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cx-lut-master {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cx-lut-master-summary {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--cx-muted);
+}
+.cx-lut-clear {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--cx-border, rgba(255, 255, 255, 0.12));
+  border-radius: 999px;
+  background: none;
+  color: var(--cx-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cx-lut-clear:active {
+  color: var(--cx-accent);
+  border-color: var(--cx-accent);
+}
 .cx-lut-empty {
   font-size: 11px;
   color: var(--cx-muted);

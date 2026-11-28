@@ -16,6 +16,7 @@ import {
   RelightLight,
   createRelightLight,
 } from '../../../utils/adjustments';
+import { toEffectiveAdjustments } from '../../../utils/masterRecipes';
 import { Mask, SubMask, SubMaskMode, ToolType } from '../right/Masks';
 import { AppSettings, BrushSettings, Invokes, Panel, SelectedImage } from '../../ui/AppProperties';
 import { RenderSize } from '../../../hooks/useImageRenderSize';
@@ -1433,7 +1434,8 @@ const MaskOverlay = memo(
 
 const getWbSampleAdjustments = () => {
   const { adjustments } = useEditorStore.getState();
-  return adjustments.negativeConversionEnabled ? adjustments : null;
+  // WB 采样看到与画面一致的有效值（配方强度换算后）。
+  return adjustments.negativeConversionEnabled ? toEffectiveAdjustments(adjustments) : null;
 };
 
 const ImageCanvas = memo(

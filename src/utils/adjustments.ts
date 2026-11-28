@@ -387,6 +387,16 @@ export interface Adjustments {
   negativeRedWeight: number;
   noiseIso?: number;
   orientationSteps: number;
+  /**
+   * Active master recipe (胶片大师配方). Controls stay logical in the store;
+   * the render pipeline multiplies recipe-owned controls by `recipeStrength`
+   * (see utils/masterRecipes.ts `toEffectiveAdjustments`).
+   */
+  recipeId?: string | null;
+  /** Recipe strength in percent (0–200, 100 = catalog values). */
+  recipeStrength?: number;
+  /** Recipe settings version (3 = six controls + HSL, 4 = + refinements). */
+  recipeSettingsVersion?: number | null;
   rotation: number;
   saturation: number;
   shadows: number;
@@ -520,6 +530,24 @@ export interface MaskContainer {
 }
 
 export type ActiveTools = Record<string, boolean>;
+
+// ---------------------------------------------------------------------------
+// Master-recipe strength registry (see utils/masterRecipes.ts)
+// ---------------------------------------------------------------------------
+
+/** Recipe-owned signed scalars; neutral point is 0 in Crystal units. */
+export const RECIPE_SCALAR_KEYS = [
+  'exposure',
+  'shadows',
+  'highlights',
+  'contrast',
+  'saturation',
+  'tint',
+  'lutIntensity',
+] as const;
+
+/** Refinement scalars; recipe strength applies from settings version 4 onwards. */
+export const RECIPE_REFINEMENT_KEYS = ['blacks', 'whites', 'vibrance', 'clarity', 'dehaze'] as const;
 
 export const COLOR_LABELS: Array<Color> = [
   { name: 'red', color: '#ef4444' },
@@ -819,6 +847,13 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
       ? deepCloneParametric(loadedAdjustments.parametricCurve)
       : getDefaultParametricCurve(),
     curveMode: loadedAdjustments.curveMode || INITIAL_ADJUSTMENTS.curveMode,
+    recipeId: loadedAdjustments.recipeId ?? null,
+    recipeStrength: (() => {
+      const raw = loadedAdjustments.recipeStrength;
+      return typeof raw === 'number' && Number.isFinite(raw) ? Math.min(200, Math.max(0, Math.round(raw))) : 100;
+    })(),
+    recipeSettingsVersion:
+      typeof loadedAdjustments.recipeSettingsVersion === 'number' ? loadedAdjustments.recipeSettingsVersion : null,
     masks: normalizedMasks,
     aiPatches: normalizedAiPatches,
     activeTools: getActiveTools(loadedAdjustments),
@@ -850,6 +885,12 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
     {
       label: 'modals.copyPaste.groups.curves',
       keys: ['curves', 'pointCurves', 'parametricCurve', 'curveMode'],
+    },
+    {
+      // 大师配方身份与强度随复制/同步一起迁移，粘贴端按同一强度渲染
+      // （RawLab 转移载荷保留 logical values + strength + settings version）。
+      label: 'modals.copyPaste.groups.recipe',
+      keys: ['recipeId', 'recipeStrength', 'recipeSettingsVersion'],
     },
   ],
   color: [
@@ -1380,6 +1421,11 @@ const scaleStrengthRelightLights = (lights: Array<RelightLight>, k: number) =>
  * adjustments recursively, and geometry (crop / transform / lens correction)
  * is never scaled. Booleans, enums and strings pass through unchanged except
  * at 0%, where the initial (neutral) value is restored.
+ *
+ * When the object carries a master recipe, the recipe-owned controls are left
+ * untouched: they are governed by the recipe's own `recipeStrength`, which the
+ * render pipeline applies on top (double scaling would otherwise make a 50%
+ * preset strength compound with a 50% recipe strength).
  */
 export const applyStrength = (
   adjustments: Record<string, any>,
@@ -1390,13 +1436,23 @@ export const applyStrength = (
   if (k === 1) return { ...adjustments };
 
   const geometryKeys = new Set(ADJUSTMENT_GROUPS.geometry.flatMap((group) => group.keys));
+  const recipeOwnedKeys = adjustments.recipeId
+    ? new Set<string>([
+        ...RECIPE_SCALAR_KEYS,
+        ...RECIPE_REFINEMENT_KEYS,
+        'hsl',
+        'curves',
+        'pointCurves',
+        'colorGrading',
+      ])
+    : null;
   const result: Record<string, any> = {};
 
   for (const key of Object.keys(adjustments)) {
     const presetVal = adjustments[key];
     const initialVal = initial[key] !== undefined ? initial[key] : (INITIAL_ADJUSTMENTS as any)[key];
 
-    if (geometryKeys.has(key)) {
+    if (geometryKeys.has(key) || recipeOwnedKeys?.has(key)) {
       result[key] = presetVal;
       continue;
     }

@@ -49,6 +49,7 @@ import { useUIStore } from '../../../store/useUIStore';
 import ImmichExportOptions, { useImmichExportAvailable, useImmichExportChoice } from '../../immich/ImmichExportOptions';
 import { prepareImmichExport } from '../../immich/immichApi';
 import { formatBytes } from '../../../utils/formatBytes';
+import { toEffectiveAdjustments } from '../../../utils/masterRecipes';
 
 interface ExportPanelProps {
   exportState: ExportState;
@@ -651,7 +652,13 @@ export default function ExportPanel({
     };
     const format = FILE_FORMATS.find((f: FileFormat) => f.id === fileFormat)?.extensions[0] || 'jpeg';
     const runEstimate = () =>
-      debouncedEstimateSize(pathsToExport, adjustmentsRef.current, selectedImage?.path, exportSettings, format);
+      debouncedEstimateSize(
+        pathsToExport,
+        toEffectiveAdjustments(adjustmentsRef.current),
+        selectedImage?.path,
+        exportSettings,
+        format,
+      );
 
     runEstimate();
 
@@ -789,7 +796,8 @@ export default function ExportPanel({
       });
       await invoke(Invokes.UpscaleExportLanczos, {
         imagePath,
-        jsAdjustments: adjustmentsRef.current || {},
+        // 与预览一致：配方强度换算后的有效值导出（store 保存逻辑值）。
+        jsAdjustments: toEffectiveAdjustments(adjustmentsRef.current || {}),
         scaleFactor: upscaleFactor,
         outputPath,
         fileFormat: format,
@@ -845,6 +853,8 @@ export default function ExportPanel({
           : null,
       textWatermark: textWatermarkSettings,
       dpi,
+      // 与预览一致：配方强度换算后的有效值（store 保存逻辑值）。
+      currentEditAdjustments: toEffectiveAdjustments(adjustmentsRef.current || {}),
     };
 
     const lastExportPath = appSettings?.exportPresets?.find((p) => p.id === '__last_used__')?.lastExportPath;

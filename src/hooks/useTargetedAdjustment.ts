@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { Adjustments, Coord } from '../utils/adjustments';
+import { toEffectiveAdjustments } from '../utils/masterRecipes';
 import { Invokes } from '../components/ui/AppProperties';
 import { useEditorStore } from '../store/useEditorStore';
 
@@ -138,7 +139,8 @@ export function useTargetedAdjustment({
       const generation = ++generationRef.current;
       pendingSampleRef.current = { startPos: pos, generation };
       const corners = getSampleCorners(pos);
-      const sampleAdjustments = getSampleAdjustments();
+      // 采样必须看到与画面一致的有效值（配方强度换算后）。
+      const sampleAdjustments = toEffectiveAdjustments(getSampleAdjustments());
 
       (async () => {
         try {

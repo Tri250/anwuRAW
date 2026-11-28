@@ -30,6 +30,7 @@ import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { COLOR_LABELS, Color } from '../../../utils/adjustments';
+import { toEffectiveAdjustments } from '../../../utils/masterRecipes';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
 import { IconAperture, IconFocalLength, IconIso, IconShutter } from '../editor/ExifIcons';
 
@@ -262,9 +263,10 @@ function CullingPreview({
 
         const adjustments = metadata?.adjustments ?? null;
 
+        // 图库缩略图与编辑器一致：配方强度换算后的有效值渲染。
         const bytes = await invoke<Uint8Array>(Invokes.GeneratePreviewForPath, {
           path: image.path,
-          jsAdjustments: adjustments,
+          jsAdjustments: adjustments ? toEffectiveAdjustments(adjustments) : null,
         });
         if (!active) return;
 

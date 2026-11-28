@@ -72,6 +72,8 @@ export interface ExportSettings {
   subfolder?: string;
   dpi?: number;
   colorSpace?: string;
+  /** 当前编辑图的调整参数（配方强度换算后的有效值），随导出设置传给后端。 */
+  currentEditAdjustments?: Record<string, any>;
 }
 
 export enum BorderBasis {

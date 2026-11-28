@@ -622,6 +622,8 @@
       "lutIntensity": "Intensitat LUT",
       "masterLuts": "LUT de mestres",
       "normalFailed": "Error en generar el mapa de normals",
+      "recipeClear": "Esborrar recepta",
+      "recipeStrength": "Intensitat de la recepta",
       "relightHint": "Afegeix o selecciona una llum i ajusta'n la posició i els paràmetres",
       "vignette": "Vinyeta",
       "vignetteFeather": "Difuminat",
@@ -1241,6 +1243,11 @@
       "filmHint": "Tria un aspecte de pel·lícula integrat i aplica'l directament a la foto actual.",
       "loadingLuts": "S'estan carregant les LUT...",
       "missingLut": "No s'ha trobat cap LUT per a {{name}}; només s'han aplicat els paràmetres de color.",
+      "names": {
+        "hamadaDaylightV2": "Hideaki Hamada",
+        "takahiroSakaiBlue": "Takahiro Sakai",
+        "takashiYasuiZen": "Takashi Yasui"
+      },
       "openTooltip": "Receptes mestres i de pel·lícula",
       "tabs": {
         "film": "Aspectes de pel·lícula",
@@ -2124,6 +2131,7 @@
         "negativeConversion": "Conversió de negatiu",
         "noiseReduction": "Reducció de soroll",
         "presence": "Presència",
+        "recipe": "Recepta mestra",
         "relight": "Reil·luminació",
         "sharpness": "Nitidesa",
         "transformRotation": "Transformació i Rotació",

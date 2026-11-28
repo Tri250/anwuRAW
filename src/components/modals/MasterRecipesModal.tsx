@@ -8,7 +8,7 @@ import LUTControl from '../ui/LUTControl';
 import Slider from '../ui/Slider';
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
-import { Adjustments, getActiveTools, setToolActive } from '../../utils/adjustments';
+import { Adjustments, getActiveTools } from '../../utils/adjustments';
 import {
   MASTER_LUT_IS_SCENE_REFERRED,
   MASTER_RECIPES,
@@ -16,10 +16,14 @@ import {
   RECIPE_INTENSITY_DEFAULT,
   RECIPE_INTENSITY_MAX,
   RecipeAdjustmentPatch,
+  buildRecipeApplyPatch,
+  localizedRecipeName,
   masterLutBaseName,
   masterRecipeArtworkUrl,
-  recipeToAdjustments,
+  materializeRecipe,
+  recipeStrengthPatch,
   resolveMasterLutEntry,
+  snapshotRecipeOwnedAdjustments,
 } from '../../utils/masterRecipes';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useEditorActions } from '../../hooks/useEditorActions';
@@ -38,43 +42,7 @@ interface LutEntry {
 
 type RecipeTab = 'master' | 'film';
 
-const RECIPE_TOOL_IDS = [
-  'basic',
-  'curves',
-  'colorPresence',
-  'whiteBalance',
-  'colorMixer',
-  'colorGrading',
-  'presence',
-  'lut',
-];
-
-const enableRecipeTools = (activeTools: Record<string, boolean>) =>
-  RECIPE_TOOL_IDS.reduce((tools, id) => setToolActive(tools, id, true), activeTools);
-
-const snapshotAdjustments = (current: Adjustments): RecipeAdjustmentPatch => ({
-  exposure: current.exposure,
-  shadows: current.shadows,
-  highlights: current.highlights,
-  contrast: current.contrast,
-  saturation: current.saturation,
-  tint: current.tint,
-  blacks: current.blacks,
-  whites: current.whites,
-  vibrance: current.vibrance,
-  clarity: current.clarity,
-  dehaze: current.dehaze,
-  hsl: current.hsl,
-  curves: current.curves,
-  pointCurves: current.pointCurves,
-  curveMode: current.curveMode,
-  colorGrading: current.colorGrading,
-  lutPath: current.lutPath,
-  lutName: current.lutName,
-  lutIntensity: current.lutIntensity,
-  lutIsSceneReferred: current.lutIsSceneReferred,
-  activeTools: current.activeTools,
-});
+const snapshotAdjustments = snapshotRecipeOwnedAdjustments;
 
 export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesModalProps) {
   const { t } = useTranslation();
@@ -131,6 +99,29 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
   }, [currentImagePath]);
 
   useEffect(() => {
+    // 照片带持久化配方时（重开/换图后首次打开）回显激活项与强度；store 与
+    // 组件态不一致（如撤销掉配方）时以 store 为准，实时强度模型下配方身份
+    // 随 sidecar 保存。
+    if (!isOpen || !currentImagePath) {
+      return;
+    }
+    const stored = useEditorStore.getState().adjustments;
+    const storedId = stored.recipeId ?? null;
+    if (storedId === (activeRecipeId ?? null)) {
+      return;
+    }
+    setActiveRecipeId(storedId);
+    setIntensity(
+      storedId
+        ? Math.min(RECIPE_INTENSITY_MAX, Math.max(0, Math.round(stored.recipeStrength ?? 100)))
+        : RECIPE_INTENSITY_DEFAULT,
+    );
+    if (!storedId) {
+      previousAdjustments.current = null;
+    }
+  }, [isOpen, activeRecipeId, currentImagePath]);
+
+  useEffect(() => {
     if (!isOpen) {
       return;
     }
@@ -161,6 +152,28 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
     [activeRecipeId],
   );
 
+  /** 解析并预验证配方 LUT；失败返回 null（调用方提示 missingLut）。 */
+  const resolveRecipeLut = useCallback(
+    async (recipe: MasterRecipe) => {
+      const entry = resolveMasterLutEntry(recipe, luts);
+      if (!entry) {
+        return null;
+      }
+      try {
+        const parsed: { size: number } = await invoke('load_and_parse_lut', { path: entry.path });
+        return {
+          path: entry.path,
+          size: parsed.size,
+          isSceneReferred: entry.isSceneReferred ?? MASTER_LUT_IS_SCENE_REFERRED,
+        };
+      } catch (error) {
+        console.error('Master recipe LUT failed to load:', error);
+        return null;
+      }
+    },
+    [luts],
+  );
+
   const handleApplyRecipe = useCallback(
     async (recipe: MasterRecipe) => {
       // Clear any hover preview first: it would keep overriding the render and
@@ -170,6 +183,9 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
         const restore = previousAdjustments.current;
         if (restore) {
           setAdjustments((prev: Adjustments) => ({ ...prev, ...restore }));
+        } else {
+          // 载入即带配方的照片没有应用前快照：按 RawLab neutral 语义物化卸除。
+          setAdjustments((prev: Adjustments) => (prev.recipeId ? materializeRecipe(prev) : prev));
         }
         previousAdjustments.current = null;
         setActiveRecipeId(null);
@@ -185,40 +201,20 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
       setActiveRecipeId(recipe.id);
       setIntensity(RECIPE_INTENSITY_DEFAULT);
 
-      const patch = recipeToAdjustments(recipe, RECIPE_INTENSITY_DEFAULT);
-      const entry = resolveMasterLutEntry(recipe, luts);
-
       // 与胶片 LUT 选择一致：先把 LUT 解析进后端缓存并验证可用，再写入渲染状态。
       // 否则损坏的 LUT 只会在主渲染时加载失败，画面表现为异常甚至全黑。
-      let verifiedLutPath: string | null = null;
-      let verifiedLutSize = 0;
-      let verifiedIsSceneReferred = MASTER_LUT_IS_SCENE_REFERRED;
-      if (entry) {
-        try {
-          const parsed: { size: number } = await invoke('load_and_parse_lut', { path: entry.path });
-          verifiedLutPath = entry.path;
-          verifiedLutSize = parsed.size;
-          verifiedIsSceneReferred = entry.isSceneReferred ?? MASTER_LUT_IS_SCENE_REFERRED;
-        } catch (error) {
-          console.error('Master recipe LUT failed to load:', error);
-          toast.warn(t('editor.masterRecipes.missingLut', { name: recipe.name }));
-        }
-      } else {
+      const lut = await resolveRecipeLut(recipe);
+      if (!lut) {
         toast.warn(t('editor.masterRecipes.missingLut', { name: recipe.name }));
       }
 
+      // 逻辑值 + 配方身份写入 store；强度是实时乘子，拖强度不冲掉手工微调。
       setAdjustments((prev: Adjustments) => ({
         ...prev,
-        ...patch,
-        lutPath: verifiedLutPath,
-        lutName: verifiedLutPath ? masterLutBaseName(recipe) : null,
-        lutSize: verifiedLutPath ? verifiedLutSize : 0,
-        lutIntensity: verifiedLutPath ? RECIPE_INTENSITY_DEFAULT : 0,
-        lutIsSceneReferred: verifiedIsSceneReferred,
-        activeTools: enableRecipeTools(getActiveTools(prev)),
+        ...buildRecipeApplyPatch(recipe, getActiveTools(prev), lut),
       }));
     },
-    [activeRecipeId, luts, setAdjustments, setPreviewOverride, t],
+    [activeRecipeId, luts, resolveRecipeLut, setAdjustments, setPreviewOverride, t],
   );
 
   // Master recipe card hover preview (parity with the film tab's LUT hover):
@@ -233,13 +229,15 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
       const { adjustments: current } = useEditorStore.getState();
       setPreviewOverride({
         ...current,
-        ...recipeToAdjustments(recipe, RECIPE_INTENSITY_DEFAULT),
+        ...buildRecipeApplyPatch(recipe, getActiveTools(current), {
+          path: entry?.path ?? '',
+          size: 0,
+          isSceneReferred: entry?.isSceneReferred ?? MASTER_LUT_IS_SCENE_REFERRED,
+        }),
         lutPath: entry?.path ?? null,
         lutName: entry ? masterLutBaseName(recipe) : null,
         lutIntensity: RECIPE_INTENSITY_DEFAULT,
-        lutIsSceneReferred: entry?.isSceneReferred ?? MASTER_LUT_IS_SCENE_REFERRED,
-        activeTools: enableRecipeTools(getActiveTools(current)),
-      });
+      } as Adjustments);
     },
     [activeRecipeId, luts, setPreviewOverride],
   );
@@ -249,13 +247,10 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
       if (!activeRecipe) {
         return;
       }
+      // 只改强度：渲染管线按 recipeStrength 实时换算配方控件，
+      // 已保存的手工微调（逻辑值）不受影响（RawLab strength 语义）。
       setIntensity(value);
-      const scaled = recipeToAdjustments(activeRecipe, value);
-      setAdjustments((prev: Adjustments) => ({
-        ...prev,
-        ...scaled,
-        ...(prev.lutPath ? { lutIntensity: value } : {}),
-      }));
+      setAdjustments((prev: Adjustments) => ({ ...prev, ...recipeStrengthPatch(value) }));
     },
     [activeRecipe, setAdjustments],
   );
@@ -287,9 +282,10 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
 
   const handleFilmLutClear = useCallback(() => {
     // 与 Effects 面板的 handleLutClear 保持一致：同时复位 lutSize/lutData，
-    // 避免 sidecar 里残留上一个 LUT 的尺寸信息。
+    // 避免 sidecar 里残留上一个 LUT 的尺寸信息。配方激活时先把有效值物化
+    // 再摘除身份（RawLab: removing a recipe materializes owned fields）。
     setAdjustments((prev: Adjustments) => ({
-      ...prev,
+      ...(prev.recipeId ? materializeRecipe(prev) : prev),
       lutPath: null,
       lutName: null,
       lutData: null,
@@ -389,7 +385,7 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
                     </div>
                     <div className="p-2">
                       <Text color={TextColors.primary} weight={TextWeights.medium} className="truncate">
-                        {recipe.name}
+                        {localizedRecipeName(t, recipe)}
                       </Text>
                       <Text variant={TextVariants.small} color={TextColors.secondary} className="truncate">
                         {recipe.subtitle}

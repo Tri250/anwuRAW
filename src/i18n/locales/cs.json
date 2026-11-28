@@ -644,6 +644,8 @@
       "lutIntensity": "Intenzita LUT",
       "masterLuts": "LUTy mistrů",
       "normalFailed": "Generování mapy normál selhalo",
+      "recipeClear": "Vymazat předvolbu",
+      "recipeStrength": "Síla předvolby",
       "relightHint": "Přidejte nebo vyberte světlo a upravte jeho polohu a parametry",
       "vignette": "Vinětace",
       "vignetteFeather": "Měkkost",
@@ -1270,6 +1272,11 @@
       "filmHint": "Vyberte vestavěný filmový vzhled a použijte jej přímo na aktuální fotografii.",
       "loadingLuts": "Načítání LUT...",
       "missingLut": "Pro {{name}} nebyl nalezen LUT; byly použity pouze barevné parametry.",
+      "names": {
+        "hamadaDaylightV2": "Hideaki Hamada",
+        "takahiroSakaiBlue": "Takahiro Sakai",
+        "takashiYasuiZen": "Takashi Yasui"
+      },
       "openTooltip": "Mistrovské a filmové recepty",
       "tabs": {
         "film": "Filmové vzhledy",
@@ -2167,6 +2174,7 @@
         "negativeConversion": "Převod negativu",
         "noiseReduction": "Redukce šumu",
         "presence": "Prezence",
+        "recipe": "Master předvolba",
         "relight": "Přesvětlení",
         "sharpness": "Ostrost",
         "transformRotation": "Transformace a rotace",

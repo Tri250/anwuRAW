@@ -595,6 +595,8 @@
       "lutIntensity": "LUT 強度",
       "masterLuts": "マスターLUT",
       "normalFailed": "法線マップの生成に失敗しました",
+      "recipeClear": "レシピを解除",
+      "recipeStrength": "レシピの強さ",
       "relightHint": "ライトを追加または選択し、位置とパラメーターを調整してください",
       "vignette": "周辺減光",
       "vignetteFeather": "ぼかし",
@@ -1206,6 +1208,11 @@
       "filmHint": "内蔵のフィルムルックを選んで、現在の写真に直接適用します。",
       "loadingLuts": "LUT を読み込み中...",
       "missingLut": "{{name}} の LUT が見つからないため、色パラメータのみを適用しました。",
+      "names": {
+        "hamadaDaylightV2": "濱田英明",
+        "takahiroSakaiBlue": "酒井貴弘",
+        "takashiYasuiZen": "保井崇志"
+      },
       "openTooltip": "マスターレシピとフィルムレシピ",
       "tabs": {
         "film": "フィルムルック",
@@ -2069,6 +2076,7 @@
         "negativeConversion": "ネガ変換",
         "noiseReduction": "ノイズ低減",
         "presence": "外観",
+        "recipe": "マスターレシピ",
         "relight": "リライト",
         "sharpness": "シャープネス",
         "transformRotation": "変形と回転",

@@ -644,6 +644,8 @@
       "lutIntensity": "Интенсивность LUT",
       "masterLuts": "LUT мастеров",
       "normalFailed": "Не удалось создать карту нормалей",
+      "recipeClear": "Удалить рецепт",
+      "recipeStrength": "Сила рецепта",
       "relightHint": "Добавьте или выберите источник света, затем настройте его положение и параметры",
       "vignette": "Виньетка",
       "vignetteFeather": "Размытие края",
@@ -1270,6 +1272,11 @@
       "filmHint": "Выберите встроенный плёночный образ и примените его прямо к текущей фотографии.",
       "loadingLuts": "Загрузка LUT...",
       "missingLut": "LUT для {{name}} не найден; применены только параметры цвета.",
+      "names": {
+        "hamadaDaylightV2": "Hideaki Hamada",
+        "takahiroSakaiBlue": "Takahiro Sakai",
+        "takashiYasuiZen": "Takashi Yasui"
+      },
       "openTooltip": "Мастер-рецепты и плёночные рецепты",
       "tabs": {
         "film": "Плёночные образы",
@@ -2167,6 +2174,7 @@
         "negativeConversion": "Преобразование негатива",
         "noiseReduction": "Подавление шума",
         "presence": "Присутствие",
+        "recipe": "Мастер-рецепт",
         "relight": "Переосвещение",
         "sharpness": "Резкость",
         "transformRotation": "Трансформация и поворот",

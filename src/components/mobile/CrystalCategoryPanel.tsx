@@ -52,6 +52,19 @@ import { calculateCenteredCrop, calculateAutoCropForRotation } from '../../utils
 import { buildParametricPoints, isDefaultParametricCurve } from '../../utils/parametricCurve';
 import { createSubMask } from '../../utils/maskUtils';
 import { getTransformAdjustments } from '../../hooks/useAiMasking';
+import {
+  MASTER_RECIPES,
+  MasterRecipe,
+  RecipeLutResolution,
+  buildRecipeApplyPatch,
+  localizedRecipeName,
+  masterRecipeArtworkUrl,
+  materializeRecipe,
+  recipeClearPatch,
+  recipeStrengthPatch,
+  resolveMasterLutEntry,
+  snapshotRecipeBaseline,
+} from '../../utils/masterRecipes';
 import { useEditorActions } from '../../hooks/useEditorActions';
 import { Invokes } from '../ui/AppProperties';
 import { DepthRangePicker } from '../ui/DepthRangePicker';
@@ -2067,6 +2080,14 @@ interface LutPreviewResult {
 }
 const LUT_PREVIEW_SIZE = 96;
 
+/* 大师配方 toggle-off 基线：模块级存放，面板重挂载（分类切换）不丢失；
+ * 恢复时校验图片路径，切图后旧基线作废（与桌面弹窗换图重置同语义）。 */
+interface RecipeBaseline {
+  path: string | null;
+  adjustments: Adjustments;
+}
+const recipeBaselineRef: { current: RecipeBaseline | null } = { current: null };
+
 /* Spatial AI 散景形状 / 重打光光源类型（与桌面 Effects.tsx 同枚举） */
 type BokehShape = 'circle' | 'hexagon' | 'octagon' | 'ring';
 type RelightLightType = 'point' | 'spot' | 'directional';
@@ -2094,6 +2115,7 @@ function FxPanel() {
   const [lutEntries, setLutEntries] = useState<LutEntry[]>([]);
   const [masterEntries, setMasterEntries] = useState<LutEntry[]>([]);
   const [lutPreviews, setLutPreviews] = useState<Record<string, string | null>>({});
+  const [artworkFailed, setArtworkFailed] = useState<Set<string>>(() => new Set());
   const lutCache = useRef<Map<string, Record<string, string | null>>>(new Map());
 
   /* LUT 列表（list_luts） */
@@ -2108,7 +2130,9 @@ function FxPanel() {
 
   /* 自检修复（特效-大师 LUT）：14 款内置大师 LUT 走独立命令 list_master_luts
    *（桌面在大师配方弹窗消费），移动端此前从未调用——大师 LUT 在 Android 端
-   * 完全不可见。此处拉取并以独立条区展示，选择/强度/清除与胶片 LUT 同链路。 */
+   * 完全不可见。此处拉取并以独立条区展示，选择/强度/清除与胶片 LUT 同链路。
+   * v2.1.25 配方完整化：与 RawLab Android 对齐——选中即应用「逻辑调整参数 +
+   * LUT + 配方身份」，强度为实时乘子（recipeStrength），再点一次/清除按基线恢复。 */
   useEffect(() => {
     let active = true;
     invoke<LutEntry[]>('list_master_luts')
@@ -2120,6 +2144,68 @@ function FxPanel() {
       active = false;
     };
   }, []);
+
+  /* 配方应用前基线（toggle off 恢复用）：模块级 + 按图校验，面板重挂载不丢。
+   * 仅首个配方应用时快照，切换其它配方不覆盖（与桌面弹窗语义一致）。 */
+  const activeMasterRecipe = useMemo(
+    () => (adjustments.recipeId ? (MASTER_RECIPES.find((r) => r.id === adjustments.recipeId) ?? null) : null),
+    [adjustments.recipeId],
+  );
+
+  const clearMasterRecipe = useCallback(() => {
+    haptic(6);
+    const store = useEditorStore.getState();
+    const path = store.selectedImage?.path ?? null;
+    const baseline = recipeBaselineRef.current;
+    if (baseline && baseline.path === path) {
+      applyPatch(baseline.adjustments as Partial<Adjustments>);
+    } else {
+      // 载入即带配方的照片没有应用前基线：按 RawLab neutral 语义物化卸除。
+      applyPatch(recipeClearPatch(store.adjustments));
+    }
+    recipeBaselineRef.current = null;
+  }, [applyPatch]);
+
+  const handleMasterRecipeSelect = useCallback(
+    async (recipe: MasterRecipe) => {
+      const store = useEditorStore.getState();
+      const path = store.selectedImage?.path ?? null;
+      // 再点一次 = 卸除：恢复应用前基线；无基线（载入即带配方）则物化卸除。
+      if (store.adjustments.recipeId === recipe.id) {
+        clearMasterRecipe();
+        return;
+      }
+      if (!store.adjustments.recipeId) {
+        recipeBaselineRef.current = { path, adjustments: snapshotRecipeBaseline(store.adjustments) };
+      }
+      // LUT 预验证（与桌面/胶片 LUT 同链路）：失败仅提示，参数照常应用。
+      let lut: RecipeLutResolution | null = null;
+      const entry = resolveMasterLutEntry(recipe, masterEntries);
+      if (entry) {
+        try {
+          const parsed: { size: number } = await invoke('load_and_parse_lut', { path: entry.path });
+          lut = { path: entry.path, size: parsed.size, isSceneReferred: entry.isSceneReferred ?? false };
+        } catch (e) {
+          console.error('Master recipe LUT failed to load:', e);
+          toast.warn(t('editor.masterRecipes.missingLut', { name: recipe.name }));
+        }
+      } else {
+        toast.warn(t('editor.masterRecipes.missingLut', { name: recipe.name }));
+      }
+      haptic(6);
+      applyPatch(buildRecipeApplyPatch(recipe, getActiveTools(store.adjustments), lut));
+    },
+    [applyPatch, clearMasterRecipe, masterEntries, t],
+  );
+
+  const handleMasterRecipeStrength = useCallback(
+    (value: number) => {
+      if (!activeMasterRecipe) return;
+      haptic(6);
+      applyPatch(recipeStrengthPatch(value));
+    },
+    [activeMasterRecipe, applyPatch],
+  );
 
   useEffect(() => {
     void refreshLuts();
@@ -2230,7 +2316,10 @@ function FxPanel() {
 
   const clearLut = () => {
     haptic(6);
+    const prev = useEditorStore.getState().adjustments;
     applyPatch({
+      // 配方激活时清除 LUT 同步物化并摘除配方身份（画面不跳变）。
+      ...(prev.recipeId ? materializeRecipe(prev) : {}),
       lutPath: null,
       lutName: null,
       lutData: null,
@@ -2408,35 +2497,61 @@ function FxPanel() {
         )}
       </div>
 
-      {/* 自检修复（特效-大师 LUT）：内置大师配方 LUT 独立条区（桌面为大师配方
-          弹窗入口；移动端以原生 LUT 链路等价开放——同 handleLutSelect/强度/清除） */}
-      {masterEntries.length > 0 && (
+      {/* 大师配方（v2.1.25 完整化）：与 RawLab Android 对齐——选中即应用完整配方
+          （逻辑调整参数 + LUT + 配方身份），强度为实时乘子；再点一次 / 清除按基线恢复 */}
+      {MASTER_RECIPES.length > 0 && (
         <div className="cx-lut">
           <div className="cx-lut-head">
             <span className="cx-lut-title">{t('crystal.fx.masterLuts')}</span>
           </div>
           <div className="cx-lut-strip">
-            {masterEntries.map((entry) => (
-              <button
-                key={entry.path}
-                className={`cx-lut-thumb${adjustments.lutPath === entry.path ? ' active' : ''}`}
-                onClick={() => {
-                  haptic(6);
-                  if (entry.path === adjustments.lutPath) clearLut();
-                  else void handleLutSelect(entry.path, entry.isSceneReferred);
-                }}
-              >
-                <span className="cx-lut-img">
-                  {lutPreviews[entry.path] ? (
-                    <img src={lutPreviews[entry.path] as string} alt={entry.name} draggable={false} />
-                  ) : (
-                    <ImageOff size={14} />
-                  )}
-                </span>
-                <span className="cx-lut-name">{entry.name.replace(/^大师·/, '')}</span>
-              </button>
-            ))}
+            {MASTER_RECIPES.map((recipe) => {
+              const entry = resolveMasterLutEntry(recipe, masterEntries);
+              const thumb = entry ? lutPreviews[entry.path] : null;
+              return (
+                <button
+                  key={recipe.id}
+                  className={`cx-lut-thumb${adjustments.recipeId === recipe.id ? ' active' : ''}`}
+                  onClick={() => void handleMasterRecipeSelect(recipe)}
+                >
+                  <span className="cx-lut-img">
+                    {!artworkFailed.has(recipe.id) ? (
+                      <img
+                        src={masterRecipeArtworkUrl(recipe.id)}
+                        alt={recipe.name}
+                        draggable={false}
+                        onError={() => setArtworkFailed((prev) => new Set(prev).add(recipe.id))}
+                      />
+                    ) : thumb ? (
+                      <img src={thumb} alt={recipe.name} draggable={false} />
+                    ) : (
+                      <ImageOff size={14} />
+                    )}
+                  </span>
+                  <span className="cx-lut-name">{localizedRecipeName(t, recipe)}</span>
+                  <span className="cx-lut-sub">{recipe.subtitle}</span>
+                </button>
+              );
+            })}
           </div>
+          {activeMasterRecipe && (
+            <div className="cx-lut-master">
+              <span className="cx-lut-master-summary">{activeMasterRecipe.summary}</span>
+              <CxSliderRow
+                label={t('crystal.fx.recipeStrength')}
+                min={0}
+                max={200}
+                step={1}
+                value={Number(adjustments.recipeStrength ?? 100)}
+                defaultValue={100}
+                onChange={handleMasterRecipeStrength}
+              />
+              <button className="cx-lut-clear" onClick={clearMasterRecipe}>
+                <X size={12} />
+                {t('crystal.fx.recipeClear')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

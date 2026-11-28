@@ -622,6 +622,8 @@
       "lutIntensity": "Intensità LUT",
       "masterLuts": "LUT dei maestri",
       "normalFailed": "Generazione della mappa normale non riuscita",
+      "recipeClear": "Cancella ricetta",
+      "recipeStrength": "Intensità ricetta",
       "relightHint": "Aggiungi o seleziona una luce, quindi regola posizione e parametri",
       "vignette": "Vignettatura",
       "vignetteFeather": "Sfumatura",
@@ -1241,6 +1243,11 @@
       "filmHint": "Scegli un look pellicola integrato e applicalo direttamente alla foto corrente.",
       "loadingLuts": "Caricamento LUT...",
       "missingLut": "Nessun LUT trovato per {{name}}; sono stati applicati solo i parametri colore.",
+      "names": {
+        "hamadaDaylightV2": "Hideaki Hamada",
+        "takahiroSakaiBlue": "Takahiro Sakai",
+        "takashiYasuiZen": "Takashi Yasui"
+      },
       "openTooltip": "Ricette master e pellicola",
       "tabs": {
         "film": "Look pellicola",
@@ -2124,6 +2131,7 @@
         "negativeConversion": "Conversione Negativo",
         "noiseReduction": "Riduzione Rumore",
         "presence": "Presenza",
+        "recipe": "Ricetta master",
         "relight": "Reilluminazione",
         "sharpness": "Nitidezza",
         "transformRotation": "Trasformazione e Rotazione",

@@ -32,6 +32,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useContextMenu } from '../../context/ContextMenuContext';
 import { areSectionPropsEqual } from '../../utils/adjustments';
+import { materializeRecipe } from '../../utils/masterRecipes';
 
 interface EffectsPanelProps {
   adjustments: Adjustments;
@@ -260,7 +261,8 @@ function EffectsPanel({
 
   const handleLutClear = () => {
     setAdjustments((prev: Partial<Adjustments>) => ({
-      ...prev,
+      // 配方激活时清除 LUT 同步摘除配方身份（先物化有效值，画面不跳变）。
+      ...(prev.recipeId ? materializeRecipe(prev as Adjustments) : prev),
       lutPath: null,
       lutName: null,
       lutData: null,

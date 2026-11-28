@@ -600,6 +600,8 @@
       "lutIntensity": "LUT-Intensität",
       "masterLuts": "Master-LUTs",
       "normalFailed": "Normalenkarte konnte nicht erstellt werden",
+      "recipeClear": "Rezept löschen",
+      "recipeStrength": "Rezeptstärke",
       "relightHint": "Licht hinzufügen oder auswählen, dann Position und Parameter anpassen",
       "vignette": "Vignette",
       "vignetteFeather": "Weichheit",
@@ -1212,6 +1214,11 @@
       "filmHint": "Wähle einen integrierten Filmlook und wende ihn direkt auf das aktuelle Foto an.",
       "loadingLuts": "LUTs werden geladen...",
       "missingLut": "Keine LUT für {{name}} gefunden; es wurden nur die Farbparameter angewendet.",
+      "names": {
+        "hamadaDaylightV2": "Hideaki Hamada",
+        "takahiroSakaiBlue": "Takahiro Sakai",
+        "takashiYasuiZen": "Takashi Yasui"
+      },
       "openTooltip": "Master- und Film-Rezepte",
       "tabs": {
         "film": "Filmlooks",
@@ -2081,6 +2088,7 @@
         "negativeConversion": "Negativumwandlung",
         "noiseReduction": "Rauschreduzierung",
         "presence": "Präsenz",
+        "recipe": "Master-Rezept",
         "relight": "Neu beleuchten",
         "sharpness": "Schärfe",
         "transformRotation": "Transformieren & Drehen",

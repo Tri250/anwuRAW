@@ -24,6 +24,7 @@ import {
   setToolActive,
 } from '../utils/adjustments';
 import { calculateAutoCropForRotation, calculateCenteredCrop } from '../utils/cropUtils';
+import { materializeRecipe } from '../utils/masterRecipes';
 import { CompareMode, Invokes, Option, SelectedImage } from '../components/ui/AppProperties';
 import { globalImageCache } from '../utils/ImageLRUCache';
 
@@ -256,7 +257,9 @@ export function useEditorActions() {
             ? await invoke<string>('resolve_android_content_uri_name', { uriStr: path })
             : path.split(/[\\/]/).pop() || 'LUT';
         setAdjustments((prev: Adjustments) => ({
-          ...prev,
+          // 配方激活时直接选其它 LUT = 换 look：先把当前有效值物化为逻辑值，
+          // 再摘除配方身份（RawLab: removing a recipe materializes owned fields）。
+          ...(prev.recipeId ? materializeRecipe(prev) : prev),
           lutPath: path,
           lutName: name,
           lutSize: result.size,

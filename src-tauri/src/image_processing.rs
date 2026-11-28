@@ -3257,7 +3257,7 @@ pub fn get_all_adjustments_from_json(
         (is_raw, as_shot, render)
     };
     let target_white_balance = if is_tool_active(js_adjustments, "whiteBalance") {
-        white_balance::from_adjustments(js_adjustments, as_shot.white_balance)
+        white_balance::from_adjustments(js_adjustments, as_shot.white_balance, is_raw)
     } else {
         as_shot.white_balance
     };

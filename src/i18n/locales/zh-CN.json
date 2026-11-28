@@ -598,6 +598,8 @@
       "lutIntensity": "LUT 强度",
       "masterLuts": "大师 LUT",
       "normalFailed": "法线图生成失败",
+      "recipeClear": "清除配方",
+      "recipeStrength": "配方强度",
       "relightHint": "添加或选择一个光源，然后在下方调整位置与参数",
       "vignette": "暗角",
       "vignetteFeather": "羽化",
@@ -1209,6 +1211,11 @@
       "filmHint": "从内置胶片预设中选择一款，直接应用到当前照片。",
       "loadingLuts": "正在加载 LUT...",
       "missingLut": "未找到 {{name}} 的 LUT 文件，已仅应用色彩参数。",
+      "names": {
+        "hamadaDaylightV2": "滨田英明",
+        "takahiroSakaiBlue": "酒井贵弘",
+        "takashiYasuiZen": "保井崇志"
+      },
       "openTooltip": "大师配方与胶片配方",
       "tabs": {
         "film": "胶片配方",
@@ -2102,6 +2109,7 @@
         "negativeConversion": "负片转换",
         "noiseReduction": "降噪",
         "presence": "色彩强度",
+        "recipe": "大师配方",
         "relight": "重新打光",
         "sharpness": "锐度",
         "transformRotation": "变换与旋转",
