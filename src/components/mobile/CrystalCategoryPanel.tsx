@@ -69,6 +69,17 @@ import {
   useImmersiveCropStore,
 } from './crystalShared';
 import { matchHslChannel } from '../../hooks/useTargetedAdjustment';
+import {
+  MASTER_LUT_IS_SCENE_REFERRED,
+  MASTER_RECIPES,
+  RECIPE_INTENSITY_DEFAULT,
+  RECIPE_INTENSITY_MAX,
+  masterLutBaseName,
+  recipeToAdjustments,
+  snapshotRecipeAdjustments,
+  type MasterRecipe,
+  type RecipeAdjustmentPatch,
+} from '../../utils/masterRecipes';
 import { Mask } from '../panel/right/Masks';
 import type { CrystalCategory } from './CrystalMobileApp';
 import CrystalPresetsPanel from './CrystalPresetsPanel';
@@ -2060,6 +2071,7 @@ interface LutEntry {
   path: string;
   isBuiltIn: boolean;
   isSceneReferred: boolean;
+  lutLogType?: 'display' | 'vLog' | 'fLog2';
 }
 interface LutPreviewResult {
   path: string;
@@ -2125,6 +2137,85 @@ function FxPanel() {
     void refreshLuts();
   }, [refreshLuts]);
 
+  /* ---------------- 大师配方（完整应用：LUT + 影调/HSL/曲线/分级） ----------------
+   * 对齐桌面 MasterRecipesModal 语义：
+   * - 应用 = 先快照配方拥有字段（snapshotRecipeAdjustments），再写入按强度缩放的
+   *   参数补丁 + 验证过的 LUT（load_and_parse_lut 先行，损坏 LUT 只应用参数）；
+   * - 再点同一配方 = 关闭，恢复快照（换图才复位，避免悬停/中途状态污染基线）；
+   * - 强度滑杆 = 按当前配方重算补丁并同步 lutIntensity（RECIPE_INTENSITY_MAX=200）。 */
+  const [masterRecipeId, setMasterRecipeId] = useState<string | null>(null);
+  const [masterIntensity, setMasterIntensity] = useState(RECIPE_INTENSITY_DEFAULT);
+  const masterSnapshot = useRef<RecipeAdjustmentPatch | null>(null);
+
+  useEffect(() => {
+    setMasterRecipeId(null);
+    masterSnapshot.current = null;
+    setMasterIntensity(RECIPE_INTENSITY_DEFAULT);
+  }, [selectedPath]);
+
+  const activeMasterRecipe = useMemo(
+    () => MASTER_RECIPES.find((recipe) => recipe.id === masterRecipeId) ?? null,
+    [masterRecipeId],
+  );
+
+  /* 目录里 lutFileName 对应内置 `大师·<名字>.cube`；list_master_luts 返回文件名
+   * 去后缀的 name，按桌面 resolveMasterLutEntry 同序匹配（精确 → 名字模糊）。 */
+  const findRecipeForEntry = (entry: LutEntry): MasterRecipe | null =>
+    MASTER_RECIPES.find((recipe) => masterLutBaseName(recipe) === entry.name) ??
+    MASTER_RECIPES.find((recipe) => entry.name.toLowerCase().includes(recipe.name.toLowerCase())) ??
+    null;
+
+  const applyMasterRecipe = async (entry: LutEntry, recipe: MasterRecipe) => {
+    if (masterRecipeId === recipe.id) {
+      const restore = masterSnapshot.current;
+      if (restore) applyPatch(restore);
+      masterSnapshot.current = null;
+      setMasterRecipeId(null);
+      setMasterIntensity(RECIPE_INTENSITY_DEFAULT);
+      return;
+    }
+    if (!masterRecipeId) {
+      masterSnapshot.current = snapshotRecipeAdjustments(useEditorStore.getState().adjustments);
+    }
+    setMasterRecipeId(recipe.id);
+    setMasterIntensity(RECIPE_INTENSITY_DEFAULT);
+
+    let verifiedLutPath: string | null = null;
+    let verifiedLutSize = 0;
+    try {
+      const parsed = await invoke<{ size: number }>('load_and_parse_lut', { path: entry.path });
+      verifiedLutPath = entry.path;
+      verifiedLutSize = parsed.size;
+    } catch (error) {
+      console.error('Master recipe LUT failed to load:', error);
+      toast.warn(t('editor.masterRecipes.missingLut', { name: recipe.name }));
+    }
+
+    applyPatch({
+      ...recipeToAdjustments(recipe, RECIPE_INTENSITY_DEFAULT),
+      lutPath: verifiedLutPath,
+      lutName: verifiedLutPath ? masterLutBaseName(recipe) : null,
+      lutSize: verifiedLutPath ? verifiedLutSize : 0,
+      lutIntensity: verifiedLutPath ? RECIPE_INTENSITY_DEFAULT : 0,
+      lutIsSceneReferred: verifiedLutPath ? (entry.isSceneReferred ?? MASTER_LUT_IS_SCENE_REFERRED) : false,
+      lutLogType: verifiedLutPath
+        ? (entry.isSceneReferred ?? MASTER_LUT_IS_SCENE_REFERRED)
+          ? 'vLog'
+          : 'display'
+        : 'vLog',
+    });
+  };
+
+  const handleMasterIntensity = (value: number) => {
+    if (!activeMasterRecipe) return;
+    setMasterIntensity(value);
+    const scaled = recipeToAdjustments(activeMasterRecipe, value);
+    applyPatch({
+      ...scaled,
+      ...(useEditorStore.getState().adjustments.lutPath ? { lutIntensity: value } : {}),
+    });
+  };
+
   /* LUT 缩略图（generate_lut_previews），按图片缓存（胶片/用户/大师合并一次生成） */
   useEffect(() => {
     const allEntries = [...lutEntries, ...masterEntries];
@@ -2146,6 +2237,7 @@ function FxPanel() {
         path: e.path,
         isBuiltIn: e.isBuiltIn,
         isSceneReferred: e.isSceneReferred,
+        lutLogType: e.lutLogType,
       })),
       size: LUT_PREVIEW_SIZE,
     })
@@ -2237,6 +2329,7 @@ function FxPanel() {
       lutSize: 0,
       lutIntensity: 100,
       lutIsSceneReferred: false,
+      lutLogType: 'vLog',
     });
   };
 
@@ -2361,7 +2454,7 @@ function FxPanel() {
               onClick={() => {
                 haptic(6);
                 if (entry.path === adjustments.lutPath) clearLut();
-                else void handleLutSelect(entry.path, entry.isSceneReferred);
+                else void handleLutSelect(entry.path, entry.isSceneReferred, entry.lutLogType === 'fLog2' ? 'fLog2' : 'vLog');
               }}
             >
               <span className="cx-lut-img">
@@ -2408,35 +2501,67 @@ function FxPanel() {
         )}
       </div>
 
-      {/* 自检修复（特效-大师 LUT）：内置大师配方 LUT 独立条区（桌面为大师配方
-          弹窗入口；移动端以原生 LUT 链路等价开放——同 handleLutSelect/强度/清除） */}
+      {/* 大师配方条区：移动端完整配方应用（此前只有 LUT，丢失影调/HSL/曲线/分级参数）。
+          点选 = 桌面弹窗同语义（快照/恢复 + 参数补丁 + 验证 LUT），强度滑杆联动重算。 */}
       {masterEntries.length > 0 && (
         <div className="cx-lut">
           <div className="cx-lut-head">
             <span className="cx-lut-title">{t('crystal.fx.masterLuts')}</span>
           </div>
           <div className="cx-lut-strip">
-            {masterEntries.map((entry) => (
+            {masterEntries.map((entry) => {
+              const recipe = findRecipeForEntry(entry);
+              const active = recipe ? masterRecipeId === recipe.id : adjustments.lutPath === entry.path;
+              return (
+                <button
+                  key={entry.path}
+                  className={`cx-lut-thumb${active ? ' active' : ''}`}
+                  onClick={() => {
+                    haptic(6);
+                    if (recipe) void applyMasterRecipe(entry, recipe);
+                    else if (entry.path === adjustments.lutPath) clearLut();
+                    else void handleLutSelect(entry.path, entry.isSceneReferred, entry.lutLogType === 'fLog2' ? 'fLog2' : 'vLog');
+                  }}
+                >
+                  <span className="cx-lut-img">
+                    {lutPreviews[entry.path] ? (
+                      <img src={lutPreviews[entry.path] as string} alt={entry.name} draggable={false} />
+                    ) : (
+                      <ImageOff size={14} />
+                    )}
+                  </span>
+                  <span className="cx-lut-name">
+                    {recipe?.name ?? entry.name.replace(/^大师·/, '')}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {activeMasterRecipe && (
+            <>
+              <CxSliderRow
+                label={t('editor.masterRecipes.amount')}
+                min={0}
+                max={RECIPE_INTENSITY_MAX}
+                step={1}
+                value={masterIntensity}
+                defaultValue={RECIPE_INTENSITY_DEFAULT}
+                onChange={handleMasterIntensity}
+              />
+              <p className="cx-lut-summary">{activeMasterRecipe.summary}</p>
               <button
-                key={entry.path}
-                className={`cx-lut-thumb${adjustments.lutPath === entry.path ? ' active' : ''}`}
+                className="cx-mask-remove"
                 onClick={() => {
                   haptic(6);
-                  if (entry.path === adjustments.lutPath) clearLut();
-                  else void handleLutSelect(entry.path, entry.isSceneReferred);
+                  const entry = masterEntries.find((e) => findRecipeForEntry(e)?.id === masterRecipeId);
+                  if (entry) void applyMasterRecipe(entry, activeMasterRecipe);
                 }}
               >
-                <span className="cx-lut-img">
-                  {lutPreviews[entry.path] ? (
-                    <img src={lutPreviews[entry.path] as string} alt={entry.name} draggable={false} />
-                  ) : (
-                    <ImageOff size={14} />
-                  )}
-                </span>
-                <span className="cx-lut-name">{entry.name.replace(/^大师·/, '')}</span>
+                <X size={11} />
+                {t('crystal.fx.lutClear')}
               </button>
-            ))}
-          </div>
+            </>
+          )}
         </div>
       )}
 

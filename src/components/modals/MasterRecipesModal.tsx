@@ -20,6 +20,7 @@ import {
   masterRecipeArtworkUrl,
   recipeToAdjustments,
   resolveMasterLutEntry,
+  snapshotRecipeAdjustments,
 } from '../../utils/masterRecipes';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useEditorActions } from '../../hooks/useEditorActions';
@@ -34,6 +35,7 @@ interface LutEntry {
   path: string;
   isBuiltIn: boolean;
   isSceneReferred: boolean;
+  lutLogType?: 'display' | 'vLog' | 'fLog2';
 }
 
 type RecipeTab = 'master' | 'film';
@@ -51,30 +53,6 @@ const RECIPE_TOOL_IDS = [
 
 const enableRecipeTools = (activeTools: Record<string, boolean>) =>
   RECIPE_TOOL_IDS.reduce((tools, id) => setToolActive(tools, id, true), activeTools);
-
-const snapshotAdjustments = (current: Adjustments): RecipeAdjustmentPatch => ({
-  exposure: current.exposure,
-  shadows: current.shadows,
-  highlights: current.highlights,
-  contrast: current.contrast,
-  saturation: current.saturation,
-  tint: current.tint,
-  blacks: current.blacks,
-  whites: current.whites,
-  vibrance: current.vibrance,
-  clarity: current.clarity,
-  dehaze: current.dehaze,
-  hsl: current.hsl,
-  curves: current.curves,
-  pointCurves: current.pointCurves,
-  curveMode: current.curveMode,
-  colorGrading: current.colorGrading,
-  lutPath: current.lutPath,
-  lutName: current.lutName,
-  lutIntensity: current.lutIntensity,
-  lutIsSceneReferred: current.lutIsSceneReferred,
-  activeTools: current.activeTools,
-});
 
 export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesModalProps) {
   const { t } = useTranslation();
@@ -180,7 +158,7 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
       if (!activeRecipeId) {
         // Snapshot from the store at click time: the render closure can go
         // stale and would corrupt the toggle-off baseline.
-        previousAdjustments.current = snapshotAdjustments(useEditorStore.getState().adjustments);
+        previousAdjustments.current = snapshotRecipeAdjustments(useEditorStore.getState().adjustments);
       }
       setActiveRecipeId(recipe.id);
       setIntensity(RECIPE_INTENSITY_DEFAULT);
@@ -215,6 +193,7 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
         lutSize: verifiedLutPath ? verifiedLutSize : 0,
         lutIntensity: verifiedLutPath ? RECIPE_INTENSITY_DEFAULT : 0,
         lutIsSceneReferred: verifiedIsSceneReferred,
+        lutLogType: verifiedIsSceneReferred ? 'vLog' : 'display',
         activeTools: enableRecipeTools(getActiveTools(prev)),
       }));
     },
@@ -238,6 +217,7 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
         lutName: entry ? masterLutBaseName(recipe) : null,
         lutIntensity: RECIPE_INTENSITY_DEFAULT,
         lutIsSceneReferred: entry?.isSceneReferred ?? MASTER_LUT_IS_SCENE_REFERRED,
+        lutLogType: (entry?.isSceneReferred ?? MASTER_LUT_IS_SCENE_REFERRED) ? 'vLog' : 'display',
         activeTools: enableRecipeTools(getActiveTools(current)),
       });
     },
@@ -268,9 +248,9 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
   );
 
   const handleFilmLutSelect = useCallback(
-    (path: string, isBuiltIn: boolean, isSceneReferred: boolean) => {
+    (path: string, isBuiltIn: boolean, isSceneReferred: boolean, lutLogType?: 'vLog' | 'fLog2') => {
       setLutPreviewOverride(null);
-      void handleLutSelect(path, isSceneReferred).catch((error) => {
+      void handleLutSelect(path, isSceneReferred, lutLogType).catch((error) => {
         console.error('Failed to apply film look:', error);
       });
       void isBuiltIn;
@@ -279,15 +259,15 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
   );
 
   const handleFilmLutHover = useCallback(
-    (path: string | null, isSceneReferred = true) => {
-      setLutPreviewOverride(path, isSceneReferred);
+    (path: string | null, isSceneReferred = true, lutLogType?: 'vLog' | 'fLog2') => {
+      setLutPreviewOverride(path, isSceneReferred, lutLogType);
     },
     [setLutPreviewOverride],
   );
 
   const handleFilmLutClear = useCallback(() => {
-    // 与 Effects 面板的 handleLutClear 保持一致：同时复位 lutSize/lutData，
-    // 避免 sidecar 里残留上一个 LUT 的尺寸信息。
+    // 与 Effects 面板的 handleLutClear 保持一致：同时复位 lutSize/lutData/lutLogType，
+    // 避免 sidecar 里残留上一个 LUT 的尺寸与色彩路径信息。
     setAdjustments((prev: Adjustments) => ({
       ...prev,
       lutPath: null,
@@ -296,6 +276,7 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
       lutSize: 0,
       lutIntensity: RECIPE_INTENSITY_DEFAULT,
       lutIsSceneReferred: false,
+      lutLogType: 'vLog',
     }));
   }, [setAdjustments]);
 

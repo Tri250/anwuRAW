@@ -37,8 +37,8 @@ interface EffectsPanelProps {
   adjustments: Adjustments;
   isForMask?: boolean;
   setAdjustments(adjustments: Partial<Adjustments> | ((prev: Adjustments) => Adjustments)): void;
-  handleLutSelect(path: string, isSceneReferred: boolean): void;
-  onLutHover?: (path: string | null) => void;
+  handleLutSelect(path: string, isSceneReferred: boolean, lutLogType?: 'vLog' | 'fLog2'): void;
+  onLutHover?: (path: string | null, isSceneReferred?: boolean, lutLogType?: 'vLog' | 'fLog2') => void;
   appSettings: AppSettings | null;
   onDragStateChange?: (isDragging: boolean) => void;
 }
@@ -267,6 +267,7 @@ function EffectsPanel({
       lutSize: 0,
       lutIntensity: 100,
       lutIsSceneReferred: false,
+      lutLogType: 'vLog',
     }));
   };
 
@@ -947,7 +948,9 @@ function EffectsPanel({
                 lutPath={adjustments.lutPath || null}
                 lutName={adjustments.lutName || null}
                 lutIntensity={adjustments.lutIntensity ?? 100}
-                onLutSelect={handleLutSelect}
+                onLutSelect={(path, _isBuiltIn, isSceneReferred, lutLogType) =>
+                  handleLutSelect(path, isSceneReferred, lutLogType)
+                }
                 onLutHover={onLutHover}
                 onIntensityChange={handleLutIntensityChange}
                 onClear={handleLutClear}

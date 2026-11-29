@@ -124,6 +124,7 @@ export enum Effect {
   LutPath = 'lutPath',
   LutSize = 'lutSize',
   LutIsSceneReferred = 'lutIsSceneReferred',
+  LutLogType = 'lutLogType',
   VignetteAmount = 'vignetteAmount',
   VignetteCenterX = 'vignetteCenterX',
   VignetteCenterY = 'vignetteCenterY',
@@ -378,6 +379,8 @@ export interface Adjustments {
   lutPath?: string | null;
   lutSize?: number;
   lutIsSceneReferred?: boolean;
+  /** scene-referred LUT 的 log 输入族；display-referred 时忽略。默认 V-Log（历史行为）。 */
+  lutLogType?: 'display' | 'vLog' | 'fLog2';
   masks: Array<MaskContainer>;
   negativeBlueWeight: number;
   negativeContrast: number;
@@ -760,6 +763,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     },
     baselineExposure: loadedAdjustments.baselineExposure ?? false,
     lutIsSceneReferred: loadedAdjustments.lutIsSceneReferred ?? false,
+    lutLogType: loadedAdjustments.lutLogType ?? 'vLog',
     flareAmount: loadedAdjustments.flareAmount ?? INITIAL_ADJUSTMENTS.flareAmount,
     glowAmount: loadedAdjustments.glowAmount ?? INITIAL_ADJUSTMENTS.glowAmount,
     halationAmount: loadedAdjustments.halationAmount ?? INITIAL_ADJUSTMENTS.halationAmount,
@@ -1264,6 +1268,7 @@ export const ADJUSTMENT_TOOL_OWNERS: Record<string, string[]> = {
   [Effect.LutSize]: ['lut'],
   [Effect.LutData]: ['lut'],
   [Effect.LutIsSceneReferred]: ['lut'],
+  [Effect.LutLogType]: ['lut'],
   [Effect.LensBlurEnabled]: ['lensBlur'],
   [Effect.LensBlurAmount]: ['lensBlur'],
   [Effect.lensBlurDiffusion]: ['lensBlur'],

@@ -288,6 +288,7 @@
   "lutPath": null,
   "lutSize": 0,
   "lutIsSceneReferred": false,
+  "lutLogType": "vLog",
   "masks": [],
   "negativeBlueWeight": 1,
   "negativeContrast": 1,

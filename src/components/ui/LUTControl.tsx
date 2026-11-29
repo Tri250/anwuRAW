@@ -15,6 +15,7 @@ interface LutEntry {
   path: string;
   isBuiltIn: boolean;
   isSceneReferred: boolean;
+  lutLogType?: 'display' | 'vLog' | 'fLog2';
 }
 
 interface LutPreview {
@@ -26,8 +27,8 @@ interface LUTControlProps {
   lutPath: string | null;
   lutName: string | null;
   lutIntensity: number;
-  onLutSelect: (path: string, isBuiltIn: boolean, isSceneReferred: boolean) => void;
-  onLutHover?: (path: string | null, isSceneReferred?: boolean) => void;
+  onLutSelect: (path: string, isBuiltIn: boolean, isSceneReferred: boolean, lutLogType?: 'vLog' | 'fLog2') => void;
+  onLutHover?: (path: string | null, isSceneReferred?: boolean, lutLogType?: 'vLog' | 'fLog2') => void;
   onIntensityChange: (intensity: number) => void;
   onClear: () => void;
   onDragStateChange?: (isDragging: boolean) => void;
@@ -124,6 +125,7 @@ export default function LUTControl({
         path: entry.path,
         isBuiltIn: entry.isBuiltIn,
         isSceneReferred: entry.isSceneReferred,
+        lutLogType: entry.lutLogType,
       })),
       size: PREVIEW_SIZE,
     })
@@ -207,7 +209,7 @@ export default function LUTControl({
     if (entry.path === lutPath) {
       onClear();
     } else {
-      onLutSelect(entry.path, entry.isBuiltIn, entry.isSceneReferred);
+      onLutSelect(entry.path, entry.isBuiltIn, entry.isSceneReferred, entry.lutLogType === 'fLog2' ? 'fLog2' : 'vLog');
     }
   };
 
@@ -220,7 +222,7 @@ export default function LUTControl({
     return (
       <button
         key={entry.path}
-        onMouseEnter={() => onLutHover?.(entry.path, entry.isSceneReferred)}
+        onMouseEnter={() => onLutHover?.(entry.path, entry.isSceneReferred, entry.lutLogType === 'fLog2' ? 'fLog2' : 'vLog')}
         onMouseLeave={() => onLutHover?.(null)}
         onClick={() => handleSwatchClick(entry)}
         onContextMenu={entry.isBuiltIn ? undefined : (e) => handleContextMenu(e, entry)}

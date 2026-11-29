@@ -35,6 +35,7 @@ pub struct LutEntry {
     pub path: String,
     pub is_built_in: bool,
     pub is_scene_referred: bool,
+    pub lut_log_type: LutLogType,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -43,38 +44,60 @@ pub struct LutPreviewRequest {
     pub path: String,
     #[serde(default)]
     pub is_scene_referred: bool,
+    #[serde(default)]
+    pub lut_log_type: Option<LutLogType>,
 }
 
-/// Log-encoded LUTs (F-Log2 / V-Log) take a scene-referred input, so they run before tone mapping.
-/// Display-referred LUTs declare `Gamma: sRGB to sRGB` and must run after tone mapping instead.
-fn detect_lut_is_scene_referred(path: &Path) -> bool {
+/// LUT 的 log 输入族。仅 scene-referred LUT 有意义：渲染器把线性画面编码成
+/// 对应 log 曲线后再采样 LUT。display-referred LUT 直接吃 sRGB 像素。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LutLogType {
+    /// display-referred（头注释 `Gamma: sRGB to sRGB`），色调映射后应用。
+    Display,
+    /// Panasonic V-Log 输入（spektrafilm 系 LUT / 默认回退，保持历史行为）。
+    VLog,
+    /// Fujifilm F-Log2 输入（富士官方胶片模拟 LUT）。
+    FLog2,
+}
+
+/// 检测 LUT 的挂载阶段与 log 输入族。读取头 12 行注释：
+/// - `Gamma: sRGB to sRGB` → display-referred（色调映射后应用）；
+/// - 注释含 `F-Log2`/`FLog2` → scene-referred + F-Log2 编码；
+/// - 注释含 `V-Log`/`VLog` 或未标注 → scene-referred + V-Log 编码。
+fn detect_lut_color_path(path: &Path) -> (bool, LutLogType) {
     let Ok(file) = File::open(path) else {
-        return true;
+        return (true, LutLogType::VLog);
     };
     let mut reader = BufReader::new(file);
     let mut line = String::new();
     let mut inspected = 0;
+    let mut scene_log: Option<LutLogType> = None;
     while inspected < 12 {
         line.clear();
         match reader.read_line(&mut line) {
             Ok(0) => break,
             Ok(_) => {}
-            Err(_) => return true,
+            Err(_) => return (true, scene_log.unwrap_or(LutLogType::VLog)),
         }
         inspected += 1;
         let trimmed = line.trim();
         if !trimmed.starts_with('#') {
             continue;
         }
-        if trimmed
-            .replace(' ', "")
-            .to_lowercase()
-            .contains("gamma:srgbto")
-        {
-            return false;
+        let compact = trimmed.replace(' ', "").to_lowercase();
+        if compact.contains("gamma:srgbto") {
+            return (false, LutLogType::Display);
+        }
+        if scene_log.is_none() {
+            if compact.contains("f-log2") || compact.contains("flog2") {
+                scene_log = Some(LutLogType::FLog2);
+            } else if compact.contains("v-log") || compact.contains("vlog") {
+                scene_log = Some(LutLogType::VLog);
+            }
         }
     }
-    true
+    (true, scene_log.unwrap_or(LutLogType::VLog))
 }
 
 #[derive(Serialize)]
@@ -214,11 +237,13 @@ pub fn list_luts_in_dir(dir: &Path, is_built_in: bool) -> anyhow::Result<Vec<Lut
                 .unwrap_or("LUT")
                 .to_string();
 
+            let (is_scene_referred, lut_log_type) = detect_lut_color_path(&path);
             entries.push(LutEntry {
                 name,
                 path: strip_verbatim(&path).to_string_lossy().into_owned(),
                 is_built_in,
-                is_scene_referred: detect_lut_is_scene_referred(&path),
+                is_scene_referred,
+                lut_log_type,
             });
         }
     }
@@ -690,11 +715,13 @@ fn list_luts_in_cache() -> anyhow::Result<Vec<LutEntry>> {
                 .and_then(|s| s.to_str())
                 .unwrap_or("LUT")
                 .to_string();
+            let (is_scene_referred, lut_log_type) = detect_lut_color_path(&path);
             entries.push(LutEntry {
                 name,
                 path: strip_verbatim(&path).to_string_lossy().into_owned(),
                 is_built_in: false,
-                is_scene_referred: detect_lut_is_scene_referred(&path),
+                is_scene_referred,
+                lut_log_type,
             });
         }
     }
@@ -825,6 +852,11 @@ pub async fn generate_lut_previews(
                     "lutPath": "preview",
                     "lutIntensity": 100,
                     "lutIsSceneReferred": request.is_scene_referred,
+                    "lutLogType": if request.is_scene_referred {
+                        request.lut_log_type.unwrap_or(LutLogType::VLog)
+                    } else {
+                        LutLogType::Display
+                    },
                     "sectionVisibility": { "effects": true }
                 });
                 mark_baseline_exposure(&mut swatch_lut_json);
@@ -919,5 +951,98 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 14, "内置大师 LUT 数量应为 14");
+    }
+
+    /// 写一个仅含头注释的最小 cube 文件供检测函数读取。
+    fn write_header_cube(dir: &std::path::Path, name: &str, header: &str) -> std::path::PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("{}LUT_3D_SIZE 2\n", header)).expect("写临时 LUT 失败");
+        path
+    }
+
+    #[test]
+    fn detects_display_vlog_and_flog2_luts() {
+        let dir = std::env::temp_dir().join("anwraw_lut_detect_test");
+        std::fs::create_dir_all(&dir).expect("创建临时目录失败");
+
+        // display-referred：大师 LUT / RL· 相机 look 的头注释。
+        let display = write_header_cube(
+            &dir,
+            "display.cube",
+            "# Downsampled to 33 grid (trilinear) for size optimization\n#Gamma:sRGB to sRGB\n#Gamut:ITU-R BT.709 to ITU-R BT.709\n",
+        );
+        assert_eq!(
+            detect_lut_color_path(&display),
+            (false, LutLogType::Display),
+            "Gamma: sRGB to sRGB 必须判定为 display-referred"
+        );
+
+        // F-Log2：富士官方胶片模拟 LUT。
+        let flog2 = write_header_cube(
+            &dir,
+            "flog2.cube",
+            "#title:FLog2_to_PROVIA\n#Gamma:F-Log2 to PROVIA\n#Gamut:F-Gamut to ITU-R BT.709\n",
+        );
+        assert_eq!(
+            detect_lut_color_path(&flog2),
+            (true, LutLogType::FLog2),
+            "F-Log2 输入必须判定为 FLog2 编码"
+        );
+
+        // V-Log：spektrafilm 系（Input: Panasonic V-Log）。
+        let vlog = write_header_cube(
+            &dir,
+            "vlog.cube",
+            "# Bundle:  spektrafilm_v034_gold200_supraendura_1lut_vlog_srgb  (1lut, 25^3)\n# Input:   Panasonic V-Log  (cctf on)\n",
+        );
+        assert_eq!(
+            detect_lut_color_path(&vlog),
+            (true, LutLogType::VLog),
+            "V-Log 输入必须判定为 VLog 编码"
+        );
+
+        // 未标注：保持历史默认（scene-referred + V-Log）。
+        let unknown = write_header_cube(&dir, "unknown.cube", "# TITLE \"mystery\"\n");
+        assert_eq!(
+            detect_lut_color_path(&unknown),
+            (true, LutLogType::VLog),
+            "无注释标注时必须回退 V-Log（保持既有行为）"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detects_bundled_film_lut_families() {
+        // 内置资产族级回归：富士· 全部 FLog2、K-/F-Pro 全部 VLog、RL·/大师· 全部 Display。
+        let film_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/film_luts");
+        let master_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/master_luts");
+        for entry in std::fs::read_dir(&film_dir).expect("film_luts 目录应存在") {
+            let path = entry.expect("读取目录项失败").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("cube") {
+                continue;
+            }
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let (scene, log) = detect_lut_color_path(&path);
+            if name.starts_with("富士·") {
+                assert_eq!((scene, log), (true, LutLogType::FLog2), "富士 LUT 应为 F-Log2: {}", name);
+            } else if name.starts_with("K-") || name.starts_with("F-Pro 400H") {
+                assert_eq!((scene, log), (true, LutLogType::VLog), "spektrafilm LUT 应为 V-Log: {}", name);
+            } else {
+                assert_eq!((scene, log), (false, LutLogType::Display), "RL· LUT 应为 display-referred: {}", name);
+            }
+        }
+        for entry in std::fs::read_dir(&master_dir).expect("master_luts 目录应存在") {
+            let path = entry.expect("读取目录项失败").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("cube") {
+                continue;
+            }
+            assert_eq!(
+                detect_lut_color_path(&path),
+                (false, LutLogType::Display),
+                "大师 LUT 应为 display-referred: {:?}",
+                path
+            );
+        }
     }
 }

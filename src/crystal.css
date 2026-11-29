@@ -1171,6 +1171,13 @@ html.android body > .global-tooltip {
   cursor: pointer;
   text-align: left;
 }
+/* 大师配方应用态：摘要文案（配方 summary，随选中配方切换） */
+.cx-lut-summary {
+  margin: 6px 0 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--cx-muted);
+}
 
 /* v2.1.13: 特效 Spatial AI（镜头模糊散景/重打光光源/雾化生成态） */
 .cx-gen-busy {

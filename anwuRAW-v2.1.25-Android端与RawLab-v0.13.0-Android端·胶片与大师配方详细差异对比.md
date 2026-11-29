@@ -203,8 +203,8 @@ total field diffs: 0    （14 个配方 × id/name/subtitle/summary/lutFileName/
 ## 6. 差异点清单（按影响排序）
 
 **P0（产品能力差距）**
-1. **Android 端大师配方不完整**：anwuRAW 移动端只有 14 个大师 LUT（无影调/HSL/曲线/分级/氛围参数），桌面弹窗能力（hover 预览、强度联动重算、双 tab）在移动端不可达；RawLab Android 是完整配方选择器 + 共用强度滑杆 + 本地化名/副标题。
-2. **LUT 输入色彩空间单一化**：anwuRAW scene-referred 固定 V-Log 输入，内置富士 F-Log2 LUT 与该编码不匹配（RawLab 双族 `inputIsFLog` 自适应）；建议按 LUT 头 `Gamma:` 项扩展 log 族检测（F-Log2 / V-Log / 其他）并在 shader 侧选择对应编码。
+1. ~~**Android 端大师配方不完整**~~ → **已修复（本次实施）**：移动端特效域「大师 LUT」条区升级为完整配方应用——点选 = 桌面弹窗同语义（`snapshotRecipeAdjustments` 快照 → `recipeToAdjustments` 参数补丁 + `load_and_parse_lut` 先验证再写入 → 再点同一配方恢复快照），并新增 0–200% 配方强度滑杆（联动重算补丁 + 同步 lutIntensity）与配方摘要展示。
+2. ~~**LUT 输入色彩空间单一化**~~ → **已修复（本次实施）**：`detect_lut_color_path` 头注释检测三族（display / V-Log / F-Log2），`LutEntry.lutLogType` 全链路透传（列表/导入/预览 swatch/渲染），shader 新增 `linear_to_flog2`（公式与 RawLab `photo_log_shader.h` 一致），scene-referred 分支按 `lut_log_type` uniform 选择编码；新增资产族级回归测试（富士·→FLog2、K-/F-Pro→VLog、RL·/大师·→Display，196/196 通过）。
 3. **三方 LUT 重分发合规**：RawLab 自己都把 28 款三方 look 标 UNCONFIRMED 并外部化二进制；anwuRAW 将同批 LUT（RL·）直接打进 APK 分发。建议至少保留来源清单与授权状态跟踪（现有 RawLab-GPL-3.0.txt 只覆盖 GPL 部分）。
 
 **P1（工程与体验）**

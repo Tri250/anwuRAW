@@ -87,6 +87,43 @@ type HslChannelKey = (typeof HSL_CHANNEL_KEYS)[number];
 
 export type RecipeAdjustmentPatch = Partial<Adjustments>;
 
+/**
+ * Fields a recipe owns. Applying a recipe overwrites exactly these; toggling
+ * it off restores them from this snapshot (desktop modal + mobile FX panel).
+ */
+const RECIPE_OWNED_KEYS = [
+  'exposure',
+  'shadows',
+  'highlights',
+  'contrast',
+  'saturation',
+  'tint',
+  'blacks',
+  'whites',
+  'vibrance',
+  'clarity',
+  'dehaze',
+  'hsl',
+  'curves',
+  'pointCurves',
+  'curveMode',
+  'colorGrading',
+  'lutPath',
+  'lutName',
+  'lutIntensity',
+  'lutIsSceneReferred',
+  'lutLogType',
+  'activeTools',
+] as const;
+
+export const snapshotRecipeAdjustments = (current: Adjustments): RecipeAdjustmentPatch => {
+  const snapshot = {} as RecipeAdjustmentPatch;
+  RECIPE_OWNED_KEYS.forEach((key) => {
+    (snapshot as Record<string, unknown>)[key] = current[key];
+  });
+  return snapshot;
+};
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 const IDENTITY_CURVE_POINTS: Array<Coord> = [

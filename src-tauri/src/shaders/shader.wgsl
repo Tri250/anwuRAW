@@ -74,7 +74,8 @@ struct GlobalAdjustments {
     lut_is_scene_referred: u32,
     vignette_center_x: f32,
     vignette_center_y: f32,
-    _pad_lut5: f32,
+    // scene-referred LUT 的 log 输入族：0 = V-Log，1 = F-Log2（display-referred 不读）。
+    lut_log_type: u32,
 
     _pad_agx1: f32,
     _pad_agx2: f32,
@@ -315,6 +316,16 @@ fn linear_to_vlog(c: vec3<f32>) -> vec3<f32> {
     let log10_val = log2(safe_c + 0.00873) * 0.30102999566398;
     let high = 0.241514 * log10_val + 0.598206;
     return select(high, low, safe_c <= vec3<f32>(0.01));
+}
+
+// Fujifilm F-Log2 OETF（与 RawLab lutools/src/gpu/photo_log_shader.h 的 flog2 一致）。
+// 富士官方胶片模拟 LUT（Gamma: F-Log2 to …）以此编码采样，替代固定 V-Log。
+fn linear_to_flog2(c: vec3<f32>) -> vec3<f32> {
+    let safe_c = max(c, vec3<f32>(0.0));
+    let low = clamp(8.799461 * safe_c + vec3<f32>(0.092864), vec3<f32>(0.0), vec3<f32>(1.0));
+    let log10_val = log2(safe_c * 5.555556 + vec3<f32>(0.064829)) * 0.30102999566398;
+    let high = clamp(log10_val * 0.245281 + vec3<f32>(0.384316), vec3<f32>(0.0), vec3<f32>(1.0));
+    return select(high, low, safe_c < vec3<f32>(0.00088899597));
 }
 
 fn rgb_to_hsv(c: vec3<f32>) -> vec3<f32> {
@@ -2149,8 +2160,11 @@ fn main(
     let is_scene_lut = (has_feature(F_LUT) && adjustments.global.has_lut == 1u && adjustments.global.lut_is_scene_referred == 1u);
 
     if (is_scene_lut) {
+        // 按 LUT 头检测的 log 族选择输入编码（lut_log_type: 0=V-Log, 1=F-Log2）。
         let vlog_encoded = linear_to_vlog(composite_rgb_linear);
-        let lut_color = sample_lut_tetrahedral(vlog_encoded);
+        let flog2_encoded = linear_to_flog2(composite_rgb_linear);
+        let lut_encoded = select(flog2_encoded, vlog_encoded, adjustments.global.lut_log_type == 0u);
+        let lut_color = sample_lut_tetrahedral(lut_encoded);
         base_srgb = mix(default_tonemapped, lut_color, adjustments.global.lut_intensity);
     } else {
         base_srgb = default_tonemapped;
