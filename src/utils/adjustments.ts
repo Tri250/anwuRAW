@@ -387,6 +387,12 @@ export interface Adjustments {
   negativeRedWeight: number;
   noiseIso?: number;
   orientationSteps: number;
+  /** Mounted master recipe id (null when no recipe is active). */
+  recipeId: string | null;
+  /** Live strength multiplier (0–200, percent) of the mounted recipe. */
+  recipeStrength: number;
+  /** Recipe settings version, gates which control groups strength scales. */
+  recipeSettingsVersion: number | null;
   rotation: number;
   saturation: number;
   shadows: number;
@@ -829,6 +835,16 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     colorNrDetail: loadedAdjustments.colorNrDetail ?? INITIAL_ADJUSTMENTS.colorNrDetail,
     colorNrSmoothness: loadedAdjustments.colorNrSmoothness ?? INITIAL_ADJUSTMENTS.colorNrSmoothness,
     cameraProfile: loadedAdjustments.cameraProfile ?? null,
+    // 大师配方身份字段（v2.1.25 逻辑值模型）：sidecar 由旧版本写入时可能缺失
+    // 或含脏值，此处兜底为中性态；范围与 utils/masterRecipes.ts 的
+    // RECIPE_INTENSITY_MAX 对齐（该模块反向依赖本文件，故此处内联常量）。
+    recipeId: typeof loadedAdjustments.recipeId === 'string' ? loadedAdjustments.recipeId : null,
+    recipeStrength: Number.isFinite(loadedAdjustments.recipeStrength)
+      ? Math.min(200, Math.max(0, Number(loadedAdjustments.recipeStrength)))
+      : 100,
+    recipeSettingsVersion: Number.isFinite(loadedAdjustments.recipeSettingsVersion)
+      ? Number(loadedAdjustments.recipeSettingsVersion)
+      : null,
   };
 };
 

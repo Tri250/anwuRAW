@@ -244,6 +244,9 @@
     }
   },
   "hue": 0,
+  "recipeId": null,
+  "recipeStrength": 100,
+  "recipeSettingsVersion": null,
   "lensBlurAmount": 40,
   "lensBlurDiffusion": 0,
   "lensBlurShape": "circle",

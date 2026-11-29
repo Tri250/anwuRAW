@@ -1,5 +1,6 @@
 import { useEditorStore } from '../store/useEditorStore';
 import { Adjustments } from './adjustments';
+import { toEffectiveAdjustments } from './masterRecipes';
 
 const CACHED_EFFECT_MAP_PREFIX = '__cached__:';
 const EFFECT_MAP_KEYS = ['lensBlurDepthMap', 'fogDepthMap', 'relightNormalMap'] as const;
@@ -27,7 +28,11 @@ export interface AdjustmentsPayload {
 }
 
 export const prepareAdjustmentsPayload = (adjustments: Adjustments): AdjustmentsPayload => {
-  const { lensBlurDepthMap, fogDepthMap, relightNormalMap, aiPatches, ...rest } = adjustments;
+  // 大师配方强度统一在送管线前换算：store 保存逻辑值（按 100% 强度写入），
+  // 此处按 recipeStrength 实时缩放为渲染消费的有效值。这是所有渲染路径
+  // （主预览/导出/未裁剪原图/ROI 补丁/previewOverride/hover 预览）的唯一枢纽，
+  // 换算放在这里即全覆盖；无配方挂载时 toEffectiveAdjustments 原样返回。
+  const { lensBlurDepthMap, fogDepthMap, relightNormalMap, aiPatches, ...rest } = toEffectiveAdjustments(adjustments);
   const payload: any = structuredClone(rest);
   payload.aiPatches = Array.isArray(aiPatches)
     ? aiPatches.map(({ patchData, ...patch }: any) => ({ ...structuredClone(patch), patchData }))
