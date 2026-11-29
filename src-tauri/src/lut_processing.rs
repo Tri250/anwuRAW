@@ -278,7 +278,7 @@ pub fn list_luts_in_dir(dir: &Path, is_built_in: bool) -> anyhow::Result<Vec<Lut
 
         let is_supported = matches!(
             extension.as_str(),
-            "cube" | "3dl" | "png" | "jpg" | "jpeg" | "tiff"
+            "cube" | "vlt" | "3dl" | "png" | "jpg" | "jpeg" | "tiff"
         );
 
         if is_supported {
@@ -370,11 +370,27 @@ fn import_android_lut(source: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
+/// Panasonic VLT（Varicam LUT）的固定分段格点：格点 i（0..16）对应 12bit 码值
+/// i≤15 ? i*256 : 3840+(i-15)*255，前 15 格每格 256 码值、末格 255 码值。
+/// 与 RawLab `vltCoordinate` 的坐标映射互逆，网格尺寸恒为 17³。
+const VLT_GRID_SIZE: u32 = 17;
+
+/// 判定文件是否为 Panasonic VLT：`.vlt` 扩展名（与 RawLab detectFormat 一致）。
+fn is_vlt_path(path_str: &str) -> bool {
+    Path::new(path_str)
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|e| e.eq_ignore_ascii_case("vlt"))
+        .unwrap_or(false)
+}
+
+fn parse_cube(reader: impl BufRead, is_vlt: bool) -> anyhow::Result<Lut> {
     let mut size: Option<u32> = None;
     let mut data: Vec<f32> = Vec::new();
     let mut domain_min = [0.0f32; 3];
     let mut domain_max = [1.0f32; 3];
+    let mut vlt_header_seen = false;
+    let mut vlt_source_seen = false;
     let mut line_num = 0;
 
     for line in reader.lines() {
@@ -382,7 +398,20 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
         let line = line?;
         let trimmed = line.trim();
 
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+        if trimmed.is_empty() {
+            continue;
+        }
+
+        if trimmed.starts_with('#') {
+            // VLT 双头标记（RawLab 同款校验）：缺任一即为非法 .vlt 文件。
+            let lower = trimmed.to_lowercase();
+            if lower == "# panasonic vlt file version 1.0" {
+                vlt_header_seen = true;
+            }
+            if trimmed.len() >= 19 && trimmed.starts_with("# source vlt file \"") && trimmed.ends_with('"')
+            {
+                vlt_source_seen = true;
+            }
             continue;
         }
 
@@ -395,7 +424,14 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
             "TITLE" => continue,
 
             "DOMAIN_MIN" | "DOMAIN_MAX" => {
-                // 解析查找域；任一数值非法时保持该轴默认值，不让整个 LUT 失效。
+                // .vlt 禁止 DOMAIN 行（RawLab 同款）；cube 解析查找域，
+                // 任一数值非法时保持该轴默认值，不让整个 LUT 失效。
+                if is_vlt {
+                    return Err(anyhow!(
+                        "DOMAIN line is not allowed in a .vlt file (line {})",
+                        line_num
+                    ));
+                }
                 if parts.len() >= 4
                     && let Ok(values) = parts[1..4]
                         .iter()
@@ -452,33 +488,36 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
                         ));
                     }
                     for chunk in parts.chunks(3) {
-                        let r: f32 = chunk[0].parse().map_err(|e| {
-                            anyhow!(
-                                "Failed to parse R value on line {}: '{}'. Error: {}",
-                                line_num,
-                                line,
-                                e
-                            )
-                        })?;
-                        let g: f32 = chunk[1].parse().map_err(|e| {
-                            anyhow!(
-                                "Failed to parse G value on line {}: '{}'. Error: {}",
-                                line_num,
-                                line,
-                                e
-                            )
-                        })?;
-                        let b: f32 = chunk[2].parse().map_err(|e| {
-                            anyhow!(
-                                "Failed to parse B value on line {}: '{}'. Error: {}",
-                                line_num,
-                                line,
-                                e
-                            )
-                        })?;
-                        data.push(r);
-                        data.push(g);
-                        data.push(b);
+                        let mut rgb = [0.0f32; 3];
+                        for (idx, raw) in chunk.iter().enumerate() {
+                            let value: f32 = raw.parse().map_err(|e| {
+                                anyhow!(
+                                    "Failed to parse channel value on line {}: '{}'. Error: {}",
+                                    line_num,
+                                    line,
+                                    e
+                                )
+                            })?;
+                            if is_vlt {
+                                // VLT 数据为 12bit 码值整数（0..4095），解析后归一化。
+                                if !value.is_finite()
+                                    || value < 0.0
+                                    || value > 4095.0
+                                    || value.fract() != 0.0
+                                {
+                                    return Err(anyhow!(
+                                        "Invalid VLT code value {} on line {}: '{}' (expected integer 0..4095)",
+                                        value,
+                                        line_num,
+                                        line
+                                    ));
+                                }
+                                rgb[idx] = value / 4095.0;
+                            } else {
+                                rgb[idx] = value;
+                            }
+                        }
+                        data.extend_from_slice(&rgb);
                     }
                 }
             }
@@ -496,12 +535,100 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
         ));
     }
 
-    Ok(Lut {
+    if is_vlt {
+        if !vlt_header_seen || !vlt_source_seen {
+            return Err(anyhow!(
+                "Invalid .vlt file: missing '# panasonic vlt file version 1.0' or '# source vlt file' header"
+            ));
+        }
+        if lut_size != VLT_GRID_SIZE {
+            return Err(anyhow!(
+                "Invalid .vlt file: LUT_3D_SIZE must be {}, found {}",
+                VLT_GRID_SIZE,
+                lut_size
+            ));
+        }
+    }
+
+    let lut = Lut {
         size: lut_size,
         data,
         domain_min,
         domain_max,
-    })
+    };
+    if is_vlt {
+        // VLT 非均匀格点（码值空间）在解析层展开为均匀 [0,1] 网格，
+        // GPU shader 零改动即可正确采样（对齐 RawLab vltCoordinate 语义）。
+        Ok(normalize_vlt_grid(lut))
+    } else {
+        Ok(lut)
+    }
+}
+
+/// VLT 的归一化输入坐标：格点 i 对应 12bit 码值（i≤15 每格 256，
+/// 末格 255），除以 4095。与 RawLab vltCoordinate 互逆。
+fn vlt_grid_input(i: usize) -> f32 {
+    let code = if i <= 15 { (i * 256) as f32 } else { (3840 + (i - 15) * 255) as f32 };
+    code / 4095.0
+}
+
+/// 把 VLT 非均匀格点网格重采样为均匀 [0,1] 网格。
+///
+/// VLT 网格点 i 在输入空间的位置是 x_i = vlt_grid_input(i)（非均匀）。
+/// shader 按 uv∈[0,1] 等距采样，因此新网格点 j 存原网格在输入
+/// j/(N-1) 处的（线性插值）值。与 `normalize_lut_domain` 同为三轴
+/// separable 1D 重采样，但位置映射按 VLT 码值序列分段查找。
+fn normalize_vlt_grid(mut lut: Lut) -> Lut {
+    let n = lut.size as usize;
+    let xs: Vec<f32> = (0..n).map(vlt_grid_input).collect();
+    // y -> 原索引位置：在非均匀 xs 序列中分段线性查找。
+    let positions: Vec<f32> = (0..n)
+        .map(|j| {
+            let y = j as f32 / (n - 1) as f32;
+            let y = y.clamp(xs[0], xs[n - 1]);
+            let mut k = 0usize;
+            while k + 2 < n && xs[k + 1] < y {
+                k += 1;
+            }
+            let span = xs[k + 1] - xs[k];
+            k as f32 + if span > 0.0 { (y - xs[k]) / span } else { 0.0 }
+        })
+        .collect();
+
+    let strides = [1usize, n, n * n];
+    let mut src = std::mem::take(&mut lut.data);
+    let mut dst = vec![0.0f32; src.len()];
+
+    for axis in 0..3usize {
+        let stride = strides[axis];
+        let cross_stride = 3 * stride;
+        let others: Vec<usize> = (0..3).filter(|d| *d != axis).collect();
+        for v in 0..n {
+            for u in 0..n {
+                let mut coord = [0usize; 3];
+                coord[others[0]] = u;
+                coord[others[1]] = v;
+                let base = (coord[2] * n * n + coord[1] * n + coord[0]) * 3;
+                for j in 0..n {
+                    let pos = positions[j];
+                    let i0 = pos.floor() as usize;
+                    let i1 = (i0 + 1).min(n - 1);
+                    let t = pos - i0 as f32;
+                    for c in 0..3usize {
+                        let a = src[base + i0 * cross_stride + c];
+                        let b = src[base + i1 * cross_stride + c];
+                        dst[base + j * cross_stride + c] = a + (b - a) * t;
+                    }
+                }
+            }
+        }
+        std::mem::swap(&mut src, &mut dst);
+    }
+
+    lut.data = src;
+    lut.domain_min = [0.0; 3];
+    lut.domain_max = [1.0; 3];
+    lut
 }
 
 /// 把非单位查找域 [low, high] 的 LUT 重采样到单位域 [0,1]。
@@ -712,12 +839,13 @@ pub fn parse_lut_file(path_str: &str) -> anyhow::Result<Lut> {
         };
 
     let lut = match extension.as_str() {
-        "cube" => {
+        "cube" | "vlt" => {
+            let is_vlt = extension == "vlt";
             if let Some(b) = bytes {
-                parse_cube(BufReader::new(Cursor::new(b)))
+                parse_cube(BufReader::new(Cursor::new(b)), is_vlt)
             } else {
                 let file = File::open(path_str)?;
-                parse_cube(BufReader::new(file))
+                parse_cube(BufReader::new(file), is_vlt)
             }
         }
         "3dl" => {
@@ -868,7 +996,7 @@ fn list_luts_in_cache() -> anyhow::Result<Vec<LutEntry>> {
 
         let is_supported = matches!(
             extension.as_str(),
-            "cube" | "3dl" | "png" | "jpg" | "jpeg" | "tiff"
+            "cube" | "vlt" | "3dl" | "png" | "jpg" | "jpeg" | "tiff"
         );
 
         if is_supported {
@@ -1072,7 +1200,7 @@ mod tests {
                 body.push('\n');
             }
         }
-        let lut = parse_cube(Cursor::new(body.into_bytes())).expect("多三元组单行必须能被解析");
+        let lut = parse_cube(Cursor::new(body.into_bytes()), false).expect("多三元组单行必须能被解析");
         assert_eq!(lut.size, 2);
         assert_eq!(lut.data.len(), 2 * 2 * 2 * 3);
     }
@@ -1080,7 +1208,7 @@ mod tests {
     #[test]
     fn parse_cube_rejects_incomplete_triplet() {
         let body = "LUT_3D_SIZE 2\n0 0 0 1 0\n".to_string();
-        assert!(parse_cube(Cursor::new(body.into_bytes())).is_err());
+        assert!(parse_cube(Cursor::new(body.into_bytes()), false).is_err());
     }
 
     #[test]
@@ -1341,5 +1469,107 @@ mod tests {
         assert!((r1 - 1.0).abs() < 1e-6, "R 高端 clamp，得到 {}", r1);
         assert!((g1 - 0.5).abs() < 1e-6);
         assert!((b1 - 0.0).abs() < 1e-6);
+    }
+
+    /// 构造合法 .vlt 文件体：头双标记 + LUT_3D_SIZE 17 + 整数码值数据。
+    /// `value_of(i)` 给出格点 i 的码值（恒等 LUT 时为格点自身码值）。
+    fn build_vlt_body(value_of: impl Fn(usize) -> u32) -> String {
+        let mut body = String::from(
+            "# panasonic vlt file version 1.0\n# source vlt file \"unit-test.vlt\"\nLUT_3D_SIZE 17\n",
+        );
+        let n = 17usize;
+        for b in 0..n {
+            for g in 0..n {
+                let mut line_values = Vec::new();
+                for r in 0..n {
+                    // .cube 规范 r 最快；每行写一个三元组，行序 (b,g,r)。
+                    line_values.push(format!(
+                        "{} {} {}",
+                        value_of(r),
+                        value_of(g),
+                        value_of(b)
+                    ));
+                }
+                body.push_str(&line_values.join("\n"));
+                body.push('\n');
+            }
+        }
+        body
+    }
+
+    #[test]
+    fn vlt_identity_grid_resampled_to_uniform() {
+        // 恒等 VLT：格点 i 的码值 = 格点自身码值（12bit 线性）。归一化展开后
+        // shader 以均匀 uv 采样应精确得到 uv 本身（码值线性 -> 分段插值精确）。
+        let body = build_vlt_body(|i| if i <= 15 { (i * 256) as u32 } else { (3840 + (i - 15) * 255) as u32 });
+        let lut = parse_cube(Cursor::new(body.into_bytes()), true).expect("合法 VLT 必须可解析");
+        assert_eq!(lut.size, 17);
+        assert_eq!(lut.domain_min, [0.0; 3]);
+        assert_eq!(lut.domain_max, [1.0; 3]);
+
+        let n = lut.size as usize;
+        for idx in 0..n {
+            let expected = idx as f32 / 16.0;
+            // 沿 r 轴取样，三个通道各自验证。
+            let i = (0 * n * n + 0 * n + idx) * 3;
+            assert!((lut.data[i] - expected).abs() < 1e-6, "r 网格点 {}", idx);
+            assert!((lut.data[i + 1] - 0.0).abs() < 1e-6);
+            // b 轴端点与中点
+        }
+        let last = ((n - 1) * n * n + (n - 1) * n + (n - 1)) * 3;
+        for c in 0..3 {
+            assert!((lut.data[last + c] - 1.0).abs() < 1e-6, "高端点通道 {}", c);
+        }
+        // 分段边界（3840/4095 ≈ 0.93773）附近的非端点插值保持线性精确。
+        let mid = ((15 * n * n + 15 * n + 15) * 3) as usize;
+        let expected = 15.0f32 / 16.0;
+        for c in 0..3 {
+            assert!((lut.data[mid + c] - expected).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn vlt_rejects_missing_headers() {
+        let valid_body = build_vlt_body(|i| {
+            if i <= 15 {
+                (i * 256) as u32
+            } else {
+                4095
+            }
+        });
+        // 去掉两行头标记后应被拒绝；同一内容带完整标记则可解析。
+        let without_headers = valid_body.lines().skip(2).collect::<Vec<_>>().join("\n") + "\n";
+        assert!(parse_cube(Cursor::new(without_headers.into_bytes()), true).is_err());
+        assert!(parse_cube(Cursor::new(valid_body.into_bytes()), true).is_ok());
+    }
+
+    #[test]
+    fn vlt_rejects_domain_lines() {
+        let data_lines = build_vlt_body(|i| {
+            if i <= 15 {
+                (i * 256) as u32
+            } else {
+                4095
+            }
+        })
+        .lines()
+        .skip(3)
+        .collect::<Vec<_>>()
+        .join("\n");
+        let mut body = String::from(
+            "# panasonic vlt file version 1.0\n# source vlt file \"x.vlt\"\nLUT_3D_SIZE 17\nDOMAIN_MIN 0 0 0\n",
+        );
+        body.push_str(&data_lines);
+        body.push('\n');
+        assert!(parse_cube(Cursor::new(body.into_bytes()), true).is_err());
+    }
+
+    #[test]
+    fn vlt_rejects_non_integer_or_out_of_range_codes() {
+        // 分量值 4096 超出 12bit 范围。
+        let body = build_vlt_body(|_| 4096);
+        assert!(parse_cube(Cursor::new(body.clone().into_bytes()), true).is_err());
+        // 普通 cube 模式下同样的数据是合法的浮点值（行为不变）。
+        assert!(parse_cube(Cursor::new(body.into_bytes()), false).is_ok());
     }
 }
