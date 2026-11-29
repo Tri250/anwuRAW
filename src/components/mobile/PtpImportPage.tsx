@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
+import { useSettingsStore } from '../../store/useSettingsStore';
+import { pushExitLayer, removeExitLayer } from '../../utils/androidBackRegistry';
 import {
   Camera,
   ChevronLeft,
@@ -75,6 +77,19 @@ export default function PtpImportPage({
   const [downloadingHandle, setDownloadingHandle] = useState<number | null>(null);
   const [progressPct, setProgressPct] = useState<Record<number, number>>({});
   const mountedRef = useRef(true);
+  const osPlatform = useSettingsStore((s) => s.osPlatform);
+
+  // 自检修复（Android 返回键）：导入页此前未注册退出层——系统返回既不关闭页面，
+  // 还会把返回事件透传到 Escape 兜底，在弹层背后触发无关快捷键。现注册
+  // 退出层消费返回事件并等价于右上角 X（会话保持，重开页面继续浏览）。
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!open || osPlatform !== 'android') return;
+    const handler = () => onCloseRef.current();
+    pushExitLayer(handler);
+    return () => removeExitLayer(handler);
+  }, [open, osPlatform]);
 
   useEffect(() => {
     mountedRef.current = true;

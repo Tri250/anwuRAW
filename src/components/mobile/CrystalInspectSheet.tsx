@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Info, Loader2, Pipette, X } from 'lucide-react';
 import {
@@ -6,6 +7,8 @@ import {
   useHslProbeStore,
 } from './crystalShared';
 import { useEditorStore } from '../../store/useEditorStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
+import { pushExitLayer, removeExitLayer } from '../../utils/androidBackRegistry';
 import type { CrystalCategory } from './CrystalMobileApp';
 
 /**
@@ -27,6 +30,19 @@ export default function CrystalInspectSheet({
   const probeArmed = useHslProbeStore((s) => s.armed);
   const probeSampling = useHslProbeStore((s) => s.sampling);
   const probeResult = useHslProbeStore((s) => s.result);
+  const osPlatform = useSettingsStore((s) => s.osPlatform);
+
+  // 自检修复（Android 返回键）：抽屉此前不注册退出层，壳层 handler 不感知本层，
+  // 抽屉打开时按返回会直接退回图库（编辑上下文整体丢失）。现注册退出层：
+  // 返回 = 关闭抽屉（LIFO 顶在壳层之上）。
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!open || osPlatform !== 'android') return;
+    const handler = () => onCloseRef.current();
+    pushExitLayer(handler);
+    return () => removeExitLayer(handler);
+  }, [open, osPlatform]);
 
   if (!open) return null;
 

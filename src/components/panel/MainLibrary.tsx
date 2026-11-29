@@ -45,7 +45,9 @@ import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { Job, useProcessStore } from '../../store/useProcessStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
+import { pushExitLayer, removeExitLayer } from '../../utils/androidBackRegistry';
 import SettingsPanel from './SettingsPanel';
 
 import LibraryGrid from './library/LibraryGrid';
@@ -190,6 +192,22 @@ export default function MainLibrary(props: MainLibraryProps) {
   // P0-3: PTP/IP 无线相机导入页（仅 Android 图库入口）。
   const [isPtpImportOpen, setIsPtpImportOpen] = useState(false);
   const isSettingsOpen = useUIStore((state) => state.isSettingsOpen);
+  const osPlatform = useSettingsStore((state) => state.osPlatform);
+
+  // 自检修复（Android 返回键）：多选模式此前只能靠顶部 X 按钮退出，系统返回
+  // 键不消费该层，还会把事件透传到 Escape 兜底。现注册退出层：返回 = 取消
+  // 多选（与 X 按钮同语义：退出选择模式并清空已选）。
+  const backSelectionRef = useRef<() => void>(() => {});
+  backSelectionRef.current = () => {
+    setSelectionModeActive(false);
+    if (props.multiSelectedPaths.length > 0) props.onClearSelection();
+  };
+  useEffect(() => {
+    if (!selectionModeActive || osPlatform !== 'android') return;
+    const handler = () => backSelectionRef.current();
+    pushExitLayer(handler);
+    return () => removeExitLayer(handler);
+  }, [selectionModeActive, osPlatform]);
 
   const libraryDisplayMode = props.appSettings?.libraryDisplayMode || LibraryDisplayMode.Grid;
 

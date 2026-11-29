@@ -101,6 +101,13 @@ export function useAndroidBackHandler() {
         });
         return;
       }
+      // 自检修复（Android 返回键）：首次启动引导此前未覆盖——返回键既不关闭
+      // 引导，还会把事件透传到 Escape 兜底。引导本身有「跳过」出口，返回键
+      // 与之等价。
+      if (ui.isOnboardingModalOpen) {
+        ui.setUI({ isOnboardingModalOpen: false });
+        return;
+      }
 
       window.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }),
