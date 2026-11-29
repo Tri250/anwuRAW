@@ -2323,8 +2323,7 @@ mod sidecar_p2_4_tests {
         );
 
         // 更高 schema 版本 → 拒绝加载（默认元数据），文件原样保留。
-        let future =
-            serde_json::json!({ "version": 1, "schema_version": 999, "rating": 5, "adjustments": null });
+        let future = serde_json::json!({ "version": 1, "schema_version": 999, "rating": 5, "adjustments": null });
         fs::write(&sidecar, future.to_string()).expect("future write");
         let loaded3 = load_sidecar(&sidecar);
         assert_eq!(loaded3.rating, 0);

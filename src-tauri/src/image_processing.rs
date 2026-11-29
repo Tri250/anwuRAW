@@ -5034,8 +5034,12 @@ pub async fn sample_point_color(
         }
 
         // 原图归一化 → 像素（带 3×3 均值）。
-        let fx = ((x / curr_w) * w0 as f64).round().clamp(0.0, (w0.saturating_sub(1)) as f64) as i64;
-        let fy = ((y / curr_h) * h0 as f64).round().clamp(0.0, (h0.saturating_sub(1)) as f64) as i64;
+        let fx = ((x / curr_w) * w0 as f64)
+            .round()
+            .clamp(0.0, (w0.saturating_sub(1)) as f64) as i64;
+        let fy = ((y / curr_h) * h0 as f64)
+            .round()
+            .clamp(0.0, (h0.saturating_sub(1)) as f64) as i64;
         let mut acc = [0f64; 3];
         let mut n = 0f64;
         for dy in -1i64..=1 {
@@ -5104,7 +5108,11 @@ mod tone_uniform_tests {
         let g = build(adj);
         // 滑杆 ±5 / 0.8 → uniform EV ±6.25（shader: color * exp2(u)）
         assert!((g.exposure - 6.25).abs() < 1e-4, "exposure={}", g.exposure);
-        assert!((g.brightness + 2.5).abs() < 1e-4, "brightness={}", g.brightness);
+        assert!(
+            (g.brightness + 2.5).abs() < 1e-4,
+            "brightness={}",
+            g.brightness
+        );
         assert!((g.contrast - 1.0).abs() < 1e-4, "contrast={}", g.contrast);
         // highlights/shadows /120 → ±0.8333
         assert!((g.highlights + 100.0 / 120.0).abs() < 1e-4);
@@ -5176,7 +5184,8 @@ mod tone_uniform_tests {
     #[test]
     fn hsl_gate_off_zeroes_bands() {
         let mut adj = active_tools(&[("colorMixer", false)]);
-        adj["hsl"] = serde_json::json!({ "reds": { "hue": 100, "saturation": 50, "luminance": 20 } });
+        adj["hsl"] =
+            serde_json::json!({ "reds": { "hue": 100, "saturation": 50, "luminance": 20 } });
         let g = build(adj);
         for band in g.hsl.iter() {
             assert_eq!(band.hue, 0.0);
@@ -5264,7 +5273,10 @@ mod tone_uniform_tests {
 
     #[test]
     fn white_balance_warm_shift_direction() {
-        let base = WhiteBalance { temperature: 5500.0, tint: 0.0 };
+        let base = WhiteBalance {
+            temperature: 5500.0,
+            tint: 0.0,
+        };
         // 滑杆 +（更暖）：mired 增大 → 色温下降 → L(红绿) 增益相对 S(蓝) 上升
         let warm = crate::white_balance::adaptation_log_gains(base, base.shifted(50.0, 0.0));
         assert!(warm[0] > warm[2], "暖色应提升 L 相对 S：{:?}", warm);
@@ -5352,8 +5364,17 @@ mod tone_uniform_tests {
         });
         let g = build(adj);
         let mut all: Vec<f32> = vec![
-            g.exposure, g.brightness, g.contrast, g.highlights, g.shadows, g.whites, g.blacks,
-            g.saturation, g.vibrance, g.color_grading_blending, g.color_grading_balance,
+            g.exposure,
+            g.brightness,
+            g.contrast,
+            g.highlights,
+            g.shadows,
+            g.whites,
+            g.blacks,
+            g.saturation,
+            g.vibrance,
+            g.color_grading_blending,
+            g.color_grading_balance,
         ];
         for b in g.hsl.iter() {
             all.extend([b.hue, b.saturation, b.luminance]);
@@ -5368,8 +5389,13 @@ mod tone_uniform_tests {
         }
         let cal = &g.color_calibration;
         all.extend([
-            cal.red_hue, cal.red_saturation, cal.green_hue, cal.green_saturation, cal.blue_hue,
-            cal.blue_saturation, cal.shadows_tint,
+            cal.red_hue,
+            cal.red_saturation,
+            cal.green_hue,
+            cal.green_saturation,
+            cal.blue_hue,
+            cal.blue_saturation,
+            cal.shadows_tint,
         ]);
         for v in all {
             assert!(v.is_finite(), "极值参数产生非有限 uniform");

@@ -78,9 +78,9 @@ mod negative_conversion;
 mod panorama_stitching;
 mod panorama_utils;
 mod platform_features;
-mod ptp_ip;
 mod preset_converter;
 mod procedural_sky;
+mod ptp_ip;
 mod raw_processing;
 mod relight;
 mod scene_classify;
@@ -978,7 +978,11 @@ fn process_preview_job(
 
                     log::info!(
                         "[process_preview_job] {} ROI {}x{} encode in {:.2?}, total {:.2?}",
-                        if is_interactive { "interactive" } else { "zoom-patch" },
+                        if is_interactive {
+                            "interactive"
+                        } else {
+                            "zoom-patch"
+                        },
                         roi_w,
                         roi_h,
                         step_start.elapsed(),

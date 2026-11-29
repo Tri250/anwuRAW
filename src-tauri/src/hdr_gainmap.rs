@@ -21,7 +21,10 @@ use std::path::Path;
 
 use base64::Engine as _;
 use image::codecs::jpeg::JpegEncoder;
-use image::{DynamicImage, ExtendedColorType, GenericImageView, GrayImage, ImageBuffer, ImageEncoder, Luma, Rgb, RgbImage};
+use image::{
+    DynamicImage, ExtendedColorType, GenericImageView, GrayImage, ImageBuffer, ImageEncoder, Luma,
+    Rgb, RgbImage,
+};
 
 /// DNG 1.7 middle grey in scene-linear terms; tone-mapped output anchors this
 /// value at sRGB 118/255 (the SDR middle grey, asserted in tests).
@@ -77,7 +80,11 @@ impl GainMapMetadata {
     }
 
     pub fn to_xmp(&self) -> String {
-        let base = if self.base_rendition_is_hdr { "True" } else { "False" };
+        let base = if self.base_rendition_is_hdr {
+            "True"
+        } else {
+            "False"
+        };
         format!(
             "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\
 <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\
@@ -127,7 +134,8 @@ gm:HDRCapacityMax=\"{}\" gm:BaseRenditionIsHDR=\"{}\"/>\
         meta.offset_sdr = Self::parse_val(xmp, "OffsetSDR").unwrap_or(GAIN_OFFSET);
         meta.offset_hdr = Self::parse_val(xmp, "OffsetHDR").unwrap_or(GAIN_OFFSET);
         meta.hdr_capacity_min = Self::parse_val(xmp, "HDRCapacityMin").unwrap_or(0.0);
-        meta.hdr_capacity_max = Self::parse_val(xmp, "HDRCapacityMax").unwrap_or(DEFAULT_HDR_CAPACITY);
+        meta.hdr_capacity_max =
+            Self::parse_val(xmp, "HDRCapacityMax").unwrap_or(DEFAULT_HDR_CAPACITY);
         meta.base_rendition_is_hdr = xmp.contains("gm:BaseRenditionIsHDR=\"True\"");
         if meta.gamma <= 0.0 {
             meta.gamma = 1.0;
@@ -177,10 +185,16 @@ fn rec709_luma(lin: [f32; 3]) -> f32 {
 /// Pipeline per pixel: decode to scene-linear → compress chroma above the
 /// middle-grey knee (highlight desaturation) → anchored power curve
 /// (`mid grey → SDR mid grey`, `reference white → 1.0`) → sRGB encode.
-pub fn tone_map_hdr_to_sdr(hdr: &ImageBuffer<Rgb<f32>, Vec<f32>>, baseline_exposure: f32) -> RgbImage {
+pub fn tone_map_hdr_to_sdr(
+    hdr: &ImageBuffer<Rgb<f32>, Vec<f32>>,
+    baseline_exposure: f32,
+) -> RgbImage {
     let ref_white = reference_white(baseline_exposure);
     // Exponent anchoring mid grey and reference white exactly.
-    let (mid_n, ref_n) = (MID_GRAY_LINEAR.max(1e-6), ref_white.max(MID_GRAY_LINEAR + 1e-6));
+    let (mid_n, ref_n) = (
+        MID_GRAY_LINEAR.max(1e-6),
+        ref_white.max(MID_GRAY_LINEAR + 1e-6),
+    );
     let exponent = MID_GRAY_LINEAR.ln() / (mid_n / ref_n).ln();
 
     let (w, h) = hdr.dimensions();
@@ -312,16 +326,26 @@ pub fn apply_gain_map(
 fn encode_gray_jpeg(map: &GrayImage, quality: u8) -> Result<Vec<u8>, String> {
     let mut buf = std::io::Cursor::new(Vec::new());
     let enc = JpegEncoder::new_with_quality(&mut buf, quality.clamp(30, 100));
-    enc.write_image(map.as_raw(), map.width(), map.height(), ExtendedColorType::L8)
-        .map_err(|e| format!("Failed to encode gain map JPEG: {e}"))?;
+    enc.write_image(
+        map.as_raw(),
+        map.width(),
+        map.height(),
+        ExtendedColorType::L8,
+    )
+    .map_err(|e| format!("Failed to encode gain map JPEG: {e}"))?;
     Ok(buf.into_inner())
 }
 
 fn encode_sdr_jpeg(sdr: &RgbImage, quality: u8) -> Result<Vec<u8>, String> {
     let mut buf = std::io::Cursor::new(Vec::new());
     let enc = JpegEncoder::new_with_quality(&mut buf, quality.clamp(30, 100));
-    enc.write_image(sdr.as_raw(), sdr.width(), sdr.height(), ExtendedColorType::Rgb8)
-        .map_err(|e| format!("Failed to encode SDR base JPEG: {e}"))?;
+    enc.write_image(
+        sdr.as_raw(),
+        sdr.width(),
+        sdr.height(),
+        ExtendedColorType::Rgb8,
+    )
+    .map_err(|e| format!("Failed to encode SDR base JPEG: {e}"))?;
     Ok(buf.into_inner())
 }
 
@@ -420,7 +444,8 @@ pub fn encode_ultra_hdr_from_parts(
     let xmp_seg = app1_xmp_segment(&metadata.to_xmp());
     let (mpf_seg, offset_field_pos) = build_mpf_segment(secondary.len() as u32);
 
-    let mut out = Vec::with_capacity(primary.len() + secondary.len() + xmp_seg.len() + mpf_seg.len());
+    let mut out =
+        Vec::with_capacity(primary.len() + secondary.len() + xmp_seg.len() + mpf_seg.len());
     out.extend_from_slice(&primary[0..2]); // SOI
     out.extend_from_slice(&xmp_seg);
     out.extend_from_slice(&mpf_seg);
@@ -484,7 +509,8 @@ pub fn decode_gain_map_jpeg(bytes: &[u8]) -> Result<DecodedGainMap, String> {
         i = i + 2 + len;
     }
     let xmp = xmp.ok_or("No XMP gain map metadata found.")?;
-    let metadata = GainMapMetadata::from_xmp(&xmp).ok_or("XMP does not carry gain map metadata.")?;
+    let metadata =
+        GainMapMetadata::from_xmp(&xmp).ok_or("XMP does not carry gain map metadata.")?;
     let (mpf_offset, mpf) = mpf.ok_or("No MPF segment found.")?;
 
     // Parse MPF TIFF (big endian) to find the secondary image entry.
@@ -540,7 +566,10 @@ pub fn decode_gain_map_jpeg(bytes: &[u8]) -> Result<DecodedGainMap, String> {
     let map_img = image::load_from_memory(&bytes[abs..abs + size as usize])
         .map_err(|e| format!("Failed to decode gain map image: {e}"))?
         .to_luma8();
-    Ok(DecodedGainMap { metadata, map: map_img })
+    Ok(DecodedGainMap {
+        metadata,
+        map: map_img,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -550,8 +579,7 @@ pub fn decode_gain_map_jpeg(bytes: &[u8]) -> Result<DecodedGainMap, String> {
 /// Loads any image file as an sRGB-encoded Rgb<f32> buffer (what the HDR
 /// merge pipeline stores before writing HDR TIFFs).
 pub fn load_hdr_f32(path: &Path) -> Result<ImageBuffer<Rgb<f32>, Vec<f32>>, String> {
-    let img = image::open(path)
-        .map_err(|e| format!("Failed to open {}: {e}", path.display()))?;
+    let img = image::open(path).map_err(|e| format!("Failed to open {}: {e}", path.display()))?;
     let dynamic: DynamicImage = img;
     Ok(match dynamic {
         DynamicImage::ImageRgb32F(buf) => buf,
@@ -616,8 +644,7 @@ pub fn export_gain_map_jpeg(
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| "export".to_string())
     ));
-    std::fs::write(&tmp, &bytes)
-        .map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
+    std::fs::write(&tmp, &bytes).map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, dest).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         format!("Failed to finalize {}: {e}", dest.display())
@@ -634,8 +661,8 @@ pub fn export_gain_map_jpeg(
 /// Reads gain map metadata from a JPEG (without decoding the map pixels).
 #[tauri::command]
 pub fn read_gain_map_jpeg(source_path: String) -> Result<GainMapInfo, String> {
-    let bytes = std::fs::read(&source_path)
-        .map_err(|e| format!("Failed to read {}: {e}", source_path))?;
+    let bytes =
+        std::fs::read(&source_path).map_err(|e| format!("Failed to read {}: {e}", source_path))?;
     match decode_gain_map_jpeg(&bytes) {
         Ok(decoded) => Ok(GainMapInfo {
             has_gain_map: true,
@@ -663,8 +690,8 @@ pub fn read_gain_map_jpeg(source_path: String) -> Result<GainMapInfo, String> {
 /// preview PNG; the underlying math keeps full float precision.
 #[tauri::command]
 pub fn preview_gain_map_hdr(source_path: String, headroom: f32) -> Result<String, String> {
-    let bytes = std::fs::read(&source_path)
-        .map_err(|e| format!("Failed to read {}: {e}", source_path))?;
+    let bytes =
+        std::fs::read(&source_path).map_err(|e| format!("Failed to read {}: {e}", source_path))?;
     let decoded = decode_gain_map_jpeg(&bytes)?;
     let sdr_img = image::load_from_memory(&bytes)
         .map_err(|e| format!("Failed to decode base JPEG: {e}"))?
@@ -799,7 +826,9 @@ mod tests {
 
         // Reconstruction through the container matches the direct pipeline
         // (JPEG compression on the map introduces a small tolerance).
-        let sdr_img = image::load_from_memory(&bytes).expect("base decode").to_rgb8();
+        let sdr_img = image::load_from_memory(&bytes)
+            .expect("base decode")
+            .to_rgb8();
         let rebuilt = apply_gain_map(&sdr_img, &decoded.map, &decoded.metadata, 2.0);
         let px = rebuilt.get_pixel(3, 0);
         assert!((px[0] - 4.0).abs() < 0.15, "got {} linear", px[0]);

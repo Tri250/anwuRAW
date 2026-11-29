@@ -50,10 +50,18 @@ pub fn sanitize_paths_in_str(input: &str) -> String {
         let c = bytes[i] as char;
         // Unix absolute path
         if c == '/' {
-            return i == 0 || !bytes.get(i.wrapping_sub(1)).copied().is_some_and(|p| (p as char).is_ascii_alphanumeric() || p == b'_');
+            return i == 0
+                || !bytes
+                    .get(i.wrapping_sub(1))
+                    .copied()
+                    .is_some_and(|p| (p as char).is_ascii_alphanumeric() || p == b'_');
         }
         // Windows drive letter X:\ or X:/
-        if c.is_ascii_alphabetic() && i + 2 < bytes.len() && bytes[i + 1] == b':' && is_sep(bytes[i + 2] as char) {
+        if c.is_ascii_alphabetic()
+            && i + 2 < bytes.len()
+            && bytes[i + 1] == b':'
+            && is_sep(bytes[i + 2] as char)
+        {
             return i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
         }
         false
@@ -63,11 +71,19 @@ pub fn sanitize_paths_in_str(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut i = 0usize;
     while i < bytes.len() {
-        if is_path_start(&input.as_bytes(), input.char_indices().nth(i).map(|(b, _)| b).unwrap_or(0)) {
+        if is_path_start(
+            &input.as_bytes(),
+            input.char_indices().nth(i).map(|(b, _)| b).unwrap_or(0),
+        ) {
             // Try to consume a path-like run of chars.
             let mut j = i;
             let mut segs: Vec<String> = vec![String::new()];
-            while j < bytes.len() && !bytes[j].is_whitespace() && bytes[j] != '"' && bytes[j] != '\'' && bytes[j] != ')' {
+            while j < bytes.len()
+                && !bytes[j].is_whitespace()
+                && bytes[j] != '"'
+                && bytes[j] != '\''
+                && bytes[j] != ')'
+            {
                 if is_sep(bytes[j]) {
                     segs.push(String::new());
                 } else {
@@ -77,8 +93,7 @@ pub fn sanitize_paths_in_str(input: &str) -> String {
             }
             // Heuristic: an absolute path — Unix leading "/" (empty first
             // segment) or Windows drive letter ("C:").
-            let looks_like_path = segs.len() >= 2
-                && (segs[0].is_empty() || segs[0].ends_with(':'));
+            let looks_like_path = segs.len() >= 2 && (segs[0].is_empty() || segs[0].ends_with(':'));
             if looks_like_path {
                 let last_two: Vec<&str> = segs.iter().rev().take(2).map(|s| s.as_str()).collect();
                 out.push_str("…/");
@@ -125,7 +140,12 @@ impl DiagnosticRecorder {
     }
 
     pub fn snapshot(&self) -> Vec<DiagnosticLine> {
-        self.ring.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+        self.ring
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .cloned()
+            .collect()
     }
 
     /// JSONL 序列化（含会话头一行）。
@@ -166,7 +186,11 @@ fn crc32(data: &[u8]) -> u32 {
     for (i, entry) in table.iter_mut().enumerate() {
         let mut c = i as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xEDB8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
         *entry = c;
     }
@@ -271,7 +295,10 @@ pub fn export_diagnostics_session(dest_path: String) -> Result<ExportedDiagnosti
     });
     let entries = vec![
         ("diagnostics.jsonl".to_string(), jsonl),
-        ("session.json".to_string(), serde_json::to_vec_pretty(&meta).unwrap_or_default()),
+        (
+            "session.json".to_string(),
+            serde_json::to_vec_pretty(&meta).unwrap_or_default(),
+        ),
     ];
     let zip = build_store_zip(&entries);
 
@@ -287,7 +314,8 @@ pub fn export_diagnostics_session(dest_path: String) -> Result<ExportedDiagnosti
             .map_err(|e| format!("Failed to create temp file '{}': {}", tmp.display(), e))?;
         f.write_all(&zip)
             .map_err(|e| format!("Failed to write diagnostics: {e}"))?;
-        f.sync_all().map_err(|e| format!("Failed to flush diagnostics: {e}"))?;
+        f.sync_all()
+            .map_err(|e| format!("Failed to flush diagnostics: {e}"))?;
     }
     std::fs::rename(&tmp, &dest).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
@@ -372,7 +400,10 @@ mod tests {
         assert_eq!(u16::from_le_bytes([tail[10], tail[11]]), 2);
         let central_offset = u32::from_le_bytes(tail[16..20].try_into().unwrap()) as usize;
         // First central entry signature.
-        assert_eq!(&zip[central_offset..central_offset + 4], &0x0201_4b50u32.to_le_bytes());
+        assert_eq!(
+            &zip[central_offset..central_offset + 4],
+            &0x0201_4b50u32.to_le_bytes()
+        );
         // Local header at offset 0.
         assert_eq!(&zip[0..4], &0x0403_4b50u32.to_le_bytes());
         // Stored sizes match payload sizes (no compression).

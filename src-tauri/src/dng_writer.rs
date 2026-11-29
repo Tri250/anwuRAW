@@ -61,13 +61,31 @@ struct Entry {
 
 impl Entry {
     fn inline_u32(tag: u16, v: u32) -> Entry {
-        Entry { tag, kind: TYPE_LONG, count: 1, inline: Some(v), payload: None }
+        Entry {
+            tag,
+            kind: TYPE_LONG,
+            count: 1,
+            inline: Some(v),
+            payload: None,
+        }
     }
     fn inline_u16(tag: u16, kind: u16, v: u16) -> Entry {
-        Entry { tag, kind, count: 1, inline: Some(v as u32), payload: None }
+        Entry {
+            tag,
+            kind,
+            count: 1,
+            inline: Some(v as u32),
+            payload: None,
+        }
     }
     fn external(tag: u16, kind: u16, count: u32, payload: Vec<u8>) -> Entry {
-        Entry { tag, kind, count, inline: None, payload: Some(payload) }
+        Entry {
+            tag,
+            kind,
+            count,
+            inline: None,
+            payload: Some(payload),
+        }
     }
 }
 
@@ -108,16 +126,41 @@ pub fn encode_linear_dng(
             0x0102,
             TYPE_SHORT,
             3,
-            [16u16, 16, 16].iter().flat_map(|v| v.to_le_bytes()).collect(),
+            [16u16, 16, 16]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect(),
         ), // BitsPerSample
         Entry::inline_u16(0x0103, TYPE_SHORT, 1), // Compression: none
         Entry::inline_u16(0x0106, TYPE_SHORT, PHOTOMETRIC_LINEAR_RAW),
-        Entry::external(0x010F, TYPE_ASCII, CAMERA_MAKE.len() as u32 + 1, ascii_payload(CAMERA_MAKE)),
-        Entry::external(0x0110, TYPE_ASCII, model.len() as u32 + 1, ascii_payload(model)),
-        Entry { tag: 0x0111, kind: TYPE_LONG, count: 1, inline: Some(0), payload: None }, // StripOffsets (patched)
+        Entry::external(
+            0x010F,
+            TYPE_ASCII,
+            CAMERA_MAKE.len() as u32 + 1,
+            ascii_payload(CAMERA_MAKE),
+        ),
+        Entry::external(
+            0x0110,
+            TYPE_ASCII,
+            model.len() as u32 + 1,
+            ascii_payload(model),
+        ),
+        Entry {
+            tag: 0x0111,
+            kind: TYPE_LONG,
+            count: 1,
+            inline: Some(0),
+            payload: None,
+        }, // StripOffsets (patched)
         Entry::inline_u16(0x0115, TYPE_SHORT, 3), // SamplesPerPixel
         Entry::inline_u32(0x0116, height),        // RowsPerStrip (single strip)
-        Entry { tag: 0x0117, kind: TYPE_LONG, count: 1, inline: Some(strip.len() as u32), payload: None }, // StripByteCounts
+        Entry {
+            tag: 0x0117,
+            kind: TYPE_LONG,
+            count: 1,
+            inline: Some(strip.len() as u32),
+            payload: None,
+        }, // StripByteCounts
         Entry::inline_u16(0x011C, TYPE_SHORT, 1), // PlanarConfiguration: chunky
         Entry::external(
             0x0153,
@@ -126,19 +169,36 @@ pub fn encode_linear_dng(
             [1u16, 1, 1].iter().flat_map(|v| v.to_le_bytes()).collect(),
         ), // SampleFormat: unsigned int
         // 0xC612 DNGVersion = 1.4.0.0 (4 bytes fit inline)
-        Entry { tag: 0xC612, kind: TYPE_BYTE, count: 4, inline: Some(0x00_00_04_01), payload: None },
-        Entry::external(0xC614, TYPE_ASCII, model.len() as u32 + 1, ascii_payload(model)),
+        Entry {
+            tag: 0xC612,
+            kind: TYPE_BYTE,
+            count: 4,
+            inline: Some(0x00_00_04_01),
+            payload: None,
+        },
+        Entry::external(
+            0xC614,
+            TYPE_ASCII,
+            model.len() as u32 + 1,
+            ascii_payload(model),
+        ),
         Entry::external(
             0xC621,
             TYPE_SRATIONAL,
             9,
-            COLOR_MATRIX1.iter().flat_map(|p| [p[0].to_le_bytes(), p[1].to_le_bytes()].concat()).collect(),
+            COLOR_MATRIX1
+                .iter()
+                .flat_map(|p| [p[0].to_le_bytes(), p[1].to_le_bytes()].concat())
+                .collect(),
         ),
         Entry::external(
             0xC627,
             TYPE_RATIONAL,
             3,
-            [[1u32, 1], [1, 1], [1, 1]].iter().flat_map(|p| [p[0].to_le_bytes(), p[1].to_le_bytes()].concat()).collect(),
+            [[1u32, 1], [1, 1], [1, 1]]
+                .iter()
+                .flat_map(|p| [p[0].to_le_bytes(), p[1].to_le_bytes()].concat())
+                .collect(),
         ), // AsShotNeutral: neutral (data is sRGB-referred)
         Entry::inline_u16(0xC65A, TYPE_SHORT, CALIBRATION_ILLUMINANT_D65),
     ];
@@ -227,14 +287,19 @@ mod tests {
         let read_val = |kind: u16, count: u32, v: u32, raw: &[u8]| -> Vec<u64> {
             let n = count as usize;
             match kind {
-                TYPE_BYTE => v.to_le_bytes()[..n.min(4)].iter().map(|&b| b as u64).collect(),
+                TYPE_BYTE => v.to_le_bytes()[..n.min(4)]
+                    .iter()
+                    .map(|&b| b as u64)
+                    .collect(),
                 TYPE_SHORT => {
                     let bytes = if n * 2 <= 4 {
                         v.to_le_bytes().to_vec()
                     } else {
                         raw[v as usize..v as usize + n * 2].to_vec()
                     };
-                    (0..n).map(|i| u16::from_le_bytes([bytes[i * 2], bytes[i * 2 + 1]]) as u64).collect()
+                    (0..n)
+                        .map(|i| u16::from_le_bytes([bytes[i * 2], bytes[i * 2 + 1]]) as u64)
+                        .collect()
                 }
                 TYPE_LONG => {
                     let bytes = if n * 4 <= 4 {
@@ -242,14 +307,22 @@ mod tests {
                     } else {
                         raw[v as usize..v as usize + n * 4].to_vec()
                     };
-                    (0..n).map(|i| u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap()) as u64).collect()
+                    (0..n)
+                        .map(|i| {
+                            u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap()) as u64
+                        })
+                        .collect()
                 }
                 TYPE_RATIONAL | TYPE_SRATIONAL => {
                     let off = v as usize;
                     (0..n)
                         .map(|i| {
-                            let num = u32::from_le_bytes(raw[off + i * 8..off + i * 8 + 4].try_into().unwrap());
-                            let den = u32::from_le_bytes(raw[off + i * 8 + 4..off + i * 8 + 8].try_into().unwrap());
+                            let num = u32::from_le_bytes(
+                                raw[off + i * 8..off + i * 8 + 4].try_into().unwrap(),
+                            );
+                            let den = u32::from_le_bytes(
+                                raw[off + i * 8 + 4..off + i * 8 + 8].try_into().unwrap(),
+                            );
                             ((num as u64) << 32) | den as u64
                         })
                         .collect()
@@ -289,8 +362,18 @@ mod tests {
                     let inline = val.to_le_bytes();
                     p.dng_version.copy_from_slice(&inline);
                 }
-                0xC621 => p.color_matrix1 = vals.iter().map(|v| (v >> 32) as i32 as f32 / (v & 0xFFFF_FFFF) as f32).collect(),
-                0xC627 => p.as_shot_neutral = vals.iter().map(|v| (v >> 32) as f32 / (v & 0xFFFF_FFFF) as f32).collect(),
+                0xC621 => {
+                    p.color_matrix1 = vals
+                        .iter()
+                        .map(|v| (v >> 32) as i32 as f32 / (v & 0xFFFF_FFFF) as f32)
+                        .collect()
+                }
+                0xC627 => {
+                    p.as_shot_neutral = vals
+                        .iter()
+                        .map(|v| (v >> 32) as f32 / (v & 0xFFFF_FFFF) as f32)
+                        .collect()
+                }
                 0xC65A => p.calibration_light = vals[0] as u16,
                 _ => {}
             }

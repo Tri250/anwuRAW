@@ -99,7 +99,11 @@ pub fn parse_lut_color_contract(path: &Path) -> LutColorContract {
             continue;
         };
         let key = key.trim().to_lowercase();
-        let value = value.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+        let value = value
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
         // 契约值为 "<in> to <out>"；"to" 大小写不敏感。
         let Some(split_at) = value.rfind(" to ") else {
             continue;
@@ -408,7 +412,9 @@ fn parse_cube(reader: impl BufRead, is_vlt: bool) -> anyhow::Result<Lut> {
             if lower == "# panasonic vlt file version 1.0" {
                 vlt_header_seen = true;
             }
-            if trimmed.len() >= 19 && trimmed.starts_with("# source vlt file \"") && trimmed.ends_with('"')
+            if trimmed.len() >= 19
+                && trimmed.starts_with("# source vlt file \"")
+                && trimmed.ends_with('"')
             {
                 vlt_source_seen = true;
             }
@@ -568,7 +574,11 @@ fn parse_cube(reader: impl BufRead, is_vlt: bool) -> anyhow::Result<Lut> {
 /// VLT 的归一化输入坐标：格点 i 对应 12bit 码值（i≤15 每格 256，
 /// 末格 255），除以 4095。与 RawLab vltCoordinate 互逆。
 fn vlt_grid_input(i: usize) -> f32 {
-    let code = if i <= 15 { (i * 256) as f32 } else { (3840 + (i - 15) * 255) as f32 };
+    let code = if i <= 15 {
+        (i * 256) as f32
+    } else {
+        (3840 + (i - 15) * 255) as f32
+    };
     code / 4095.0
 }
 
@@ -1200,7 +1210,8 @@ mod tests {
                 body.push('\n');
             }
         }
-        let lut = parse_cube(Cursor::new(body.into_bytes()), false).expect("多三元组单行必须能被解析");
+        let lut =
+            parse_cube(Cursor::new(body.into_bytes()), false).expect("多三元组单行必须能被解析");
         assert_eq!(lut.size, 2);
         assert_eq!(lut.data.len(), 2 * 2 * 2 * 3);
     }
@@ -1258,7 +1269,12 @@ mod tests {
             let film = parse_lut_file(film_path.to_str().expect("路径应为 UTF-8"))
                 .unwrap_or_else(|e| panic!("film 副本缺失或解析失败 {:?}: {}", film_path, e));
             assert_eq!(master.size, film.size, "尺寸不一致: {:?}", file_name);
-            assert_eq!(master.data.len(), film.data.len(), "数据量不一致: {:?}", file_name);
+            assert_eq!(
+                master.data.len(),
+                film.data.len(),
+                "数据量不一致: {:?}",
+                file_name
+            );
             let mut worst = 0.0f32;
             for (a, b) in master.data.iter().zip(film.data.iter()) {
                 worst = worst.max((a - b).abs());
@@ -1283,13 +1299,23 @@ mod tests {
             (
                 "display",
                 "# Gamma: sRGB to sRGB\n# Gamut: ITU-R BT.709 to ITU-R BT.709\nLUT_3D_SIZE 2\n",
-                [Some("srgb"), Some("srgb"), Some("itu-r bt.709"), Some("itu-r bt.709")],
+                [
+                    Some("srgb"),
+                    Some("srgb"),
+                    Some("itu-r bt.709"),
+                    Some("itu-r bt.709"),
+                ],
                 false, // 显示域输入 -> display-referred
             ),
             (
                 "flog2",
                 "#Gamma:F-Log2 to PROVIA\n#Gamut:F-Gamut to ITU-R BT.709\nLUT_3D_SIZE 2\n",
-                [Some("f-log2"), Some("provia"), Some("f-gamut"), Some("itu-r bt.709")],
+                [
+                    Some("f-log2"),
+                    Some("provia"),
+                    Some("f-gamut"),
+                    Some("itu-r bt.709"),
+                ],
                 true, // Log 输入 -> scene-referred
             ),
             (
@@ -1304,9 +1330,17 @@ mod tests {
             std::fs::write(&path, body).expect("写入测试 LUT");
             let contract = parse_lut_color_contract(&path);
             assert_eq!(contract.gamma_in.as_deref(), expected[0], "{name} gamma_in");
-            assert_eq!(contract.gamma_out.as_deref(), expected[1], "{name} gamma_out");
+            assert_eq!(
+                contract.gamma_out.as_deref(),
+                expected[1],
+                "{name} gamma_out"
+            );
             assert_eq!(contract.gamut_in.as_deref(), expected[2], "{name} gamut_in");
-            assert_eq!(contract.gamut_out.as_deref(), expected[3], "{name} gamut_out");
+            assert_eq!(
+                contract.gamut_out.as_deref(),
+                expected[3],
+                "{name} gamut_out"
+            );
             assert_eq!(
                 contract_is_scene_referred(&contract),
                 scene,
@@ -1339,7 +1373,11 @@ mod tests {
             if !trimmed.starts_with('#') {
                 continue;
             }
-            if trimmed.replace(' ', "").to_lowercase().contains("gamma:srgbto") {
+            if trimmed
+                .replace(' ', "")
+                .to_lowercase()
+                .contains("gamma:srgbto")
+            {
                 return false;
             }
         }
@@ -1367,12 +1405,23 @@ mod tests {
                 );
                 let lut = parse_lut_file(path.to_str().expect("路径应为 UTF-8"))
                     .unwrap_or_else(|e| panic!("内置 LUT 解析失败 {:?}: {}", path, e));
-                assert_eq!(lut.domain_min, [0.0; 3], "内置 LUT DOMAIN_MIN 应为单位域: {:?}", path);
-                assert_eq!(lut.domain_max, [1.0; 3], "内置 LUT DOMAIN_MAX 应为单位域: {:?}", path);
+                assert_eq!(
+                    lut.domain_min, [0.0; 3],
+                    "内置 LUT DOMAIN_MIN 应为单位域: {:?}",
+                    path
+                );
+                assert_eq!(
+                    lut.domain_max, [1.0; 3],
+                    "内置 LUT DOMAIN_MAX 应为单位域: {:?}",
+                    path
+                );
                 checked += 1;
             }
         }
-        assert_eq!(checked, 74, "内置 cube LUT 总数应为 74（60 film + 14 master）");
+        assert_eq!(
+            checked, 74,
+            "内置 cube LUT 总数应为 74（60 film + 14 master）"
+        );
     }
 
     /// 构造 N³ identity-over-domain LUT：网格点 i 的三通道值 = 输入值
@@ -1458,7 +1507,11 @@ mod tests {
         let sample = |x: u32, y: u32, z: u32| -> (f32, f32, f32) {
             let nn = normalized.size as usize;
             let i = (z as usize * nn * nn + y as usize * nn + x as usize) * 3;
-            (normalized.data[i], normalized.data[i + 1], normalized.data[i + 2])
+            (
+                normalized.data[i],
+                normalized.data[i + 1],
+                normalized.data[i + 2],
+            )
         };
         // uv=(0,0.5,1) 查询：R 通道取原 LUT 在 clamp((uv-0.5)/0.5) 处 = 0.5/1.0 端点；
         let (r0, g0, b0) = sample(0, 1, 2);
@@ -1483,12 +1536,7 @@ mod tests {
                 let mut line_values = Vec::new();
                 for r in 0..n {
                     // .cube 规范 r 最快；每行写一个三元组，行序 (b,g,r)。
-                    line_values.push(format!(
-                        "{} {} {}",
-                        value_of(r),
-                        value_of(g),
-                        value_of(b)
-                    ));
+                    line_values.push(format!("{} {} {}", value_of(r), value_of(g), value_of(b)));
                 }
                 body.push_str(&line_values.join("\n"));
                 body.push('\n');
@@ -1501,7 +1549,13 @@ mod tests {
     fn vlt_identity_grid_resampled_to_uniform() {
         // 恒等 VLT：格点 i 的码值 = 格点自身码值（12bit 线性）。归一化展开后
         // shader 以均匀 uv 采样应精确得到 uv 本身（码值线性 -> 分段插值精确）。
-        let body = build_vlt_body(|i| if i <= 15 { (i * 256) as u32 } else { (3840 + (i - 15) * 255) as u32 });
+        let body = build_vlt_body(|i| {
+            if i <= 15 {
+                (i * 256) as u32
+            } else {
+                (3840 + (i - 15) * 255) as u32
+            }
+        });
         let lut = parse_cube(Cursor::new(body.into_bytes()), true).expect("合法 VLT 必须可解析");
         assert_eq!(lut.size, 17);
         assert_eq!(lut.domain_min, [0.0; 3]);
@@ -1530,13 +1584,7 @@ mod tests {
 
     #[test]
     fn vlt_rejects_missing_headers() {
-        let valid_body = build_vlt_body(|i| {
-            if i <= 15 {
-                (i * 256) as u32
-            } else {
-                4095
-            }
-        });
+        let valid_body = build_vlt_body(|i| if i <= 15 { (i * 256) as u32 } else { 4095 });
         // 去掉两行头标记后应被拒绝；同一内容带完整标记则可解析。
         let without_headers = valid_body.lines().skip(2).collect::<Vec<_>>().join("\n") + "\n";
         assert!(parse_cube(Cursor::new(without_headers.into_bytes()), true).is_err());
@@ -1545,17 +1593,11 @@ mod tests {
 
     #[test]
     fn vlt_rejects_domain_lines() {
-        let data_lines = build_vlt_body(|i| {
-            if i <= 15 {
-                (i * 256) as u32
-            } else {
-                4095
-            }
-        })
-        .lines()
-        .skip(3)
-        .collect::<Vec<_>>()
-        .join("\n");
+        let data_lines = build_vlt_body(|i| if i <= 15 { (i * 256) as u32 } else { 4095 })
+            .lines()
+            .skip(3)
+            .collect::<Vec<_>>()
+            .join("\n");
         let mut body = String::from(
             "# panasonic vlt file version 1.0\n# source vlt file \"x.vlt\"\nLUT_3D_SIZE 17\nDOMAIN_MIN 0 0 0\n",
         );

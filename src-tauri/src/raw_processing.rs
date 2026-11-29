@@ -148,8 +148,8 @@ pub async fn get_preview_exposure_baseline(
         let developed = develop_raw_image(bytes, false, 0.0, linear, None)
             .map_err(|e| format!("Failed to develop raw: {e}"))?;
         let raw_median = median_u8(&downsample_luma_128(&developed));
-        let embedded_median = extract_embedded_preview(bytes)
-            .map(|img| median_u8(&downsample_luma_128(&img)));
+        let embedded_median =
+            extract_embedded_preview(bytes).map(|img| median_u8(&downsample_luma_128(&img)));
         Ok(PreviewExposureBaseline {
             suggested_ev: suggested_ev_from_medians(raw_median, embedded_median.unwrap_or(0.0)),
             raw_median,

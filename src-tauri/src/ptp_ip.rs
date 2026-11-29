@@ -424,8 +424,9 @@ impl PtpSession {
                     }
                     if let Some(total) = expected_total {
                         if received > total {
-                            file.set_len(total)
-                                .map_err(|e| format!("Failed to truncate {}: {e}", tmp.display()))?;
+                            file.set_len(total).map_err(|e| {
+                                format!("Failed to truncate {}: {e}", tmp.display())
+                            })?;
                             received = total;
                         }
                     }
@@ -608,7 +609,9 @@ fn unique_destination(dir: &Path, filename: &str) -> PathBuf {
             }
         })
         .collect();
-    let safe = safe.trim_matches(|c: char| c == '.' || c == ' ').to_string();
+    let safe = safe
+        .trim_matches(|c: char| c == '.' || c == ' ')
+        .to_string();
     let safe = if safe.is_empty() {
         format!("camera_{}.jpg", chrono_like_stamp())
     } else if Path::new(&safe).extension().is_none() {
@@ -691,9 +694,7 @@ pub fn ptp_ip_disconnect() -> Result<(), String> {
 #[tauri::command]
 pub fn ptp_ip_list_objects(parent: Option<u32>) -> Result<Vec<PtpObjectSummary>, String> {
     let mut guard = session_slot().lock().unwrap_or_else(|e| e.into_inner());
-    let session = guard
-        .as_mut()
-        .ok_or("No PTP/IP camera is connected.")?;
+    let session = guard.as_mut().ok_or("No PTP/IP camera is connected.")?;
     session.list_objects(parent)
 }
 
@@ -703,13 +704,10 @@ pub fn ptp_ip_download_object(
     handle: u32,
     filename: String,
 ) -> Result<PtpDownloadResult, String> {
-    let library_root = crate::file_management::get_or_create_internal_library_root(
-        app_handle.clone(),
-    )?;
+    let library_root =
+        crate::file_management::get_or_create_internal_library_root(app_handle.clone())?;
     let mut guard = session_slot().lock().unwrap_or_else(|e| e.into_inner());
-    let session = guard
-        .as_mut()
-        .ok_or("No PTP/IP camera is connected.")?;
+    let session = guard.as_mut().ok_or("No PTP/IP camera is connected.")?;
     let dest = unique_destination(Path::new(&library_root), &filename);
     // 流式进度事件：前端按百分比展示无线传输进度。
     let emitter = app_handle.clone();
@@ -901,17 +899,12 @@ mod tests {
             .expect("download");
         assert_eq!(written, 100003);
         // 流式路径必须汇报进度且单调递增，最终值等于文件长度。
-        assert!(
-            !progress_events.is_empty(),
-            "流式下载必须至少汇报一次进度"
-        );
+        assert!(!progress_events.is_empty(), "流式下载必须至少汇报一次进度");
         let (final_received, final_total) = *progress_events.last().expect("final progress");
         assert_eq!(final_received, 100003);
         assert_eq!(final_total, 100003);
         assert!(
-            progress_events
-                .windows(2)
-                .all(|w| w[0].0 <= w[1].0),
+            progress_events.windows(2).all(|w| w[0].0 <= w[1].0),
             "进度必须单调不减"
         );
         let on_disk = std::fs::read(&tmp).expect("read temp");
@@ -946,12 +939,24 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ptp_ip_dest_{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("mkdir");
         let first = unique_destination(&dir, "IMG_0001/CR2:*.JPG");
-        assert_eq!(first.file_name().unwrap().to_string_lossy(), "IMG_0001_CR2__.JPG");
+        assert_eq!(
+            first.file_name().unwrap().to_string_lossy(),
+            "IMG_0001_CR2__.JPG"
+        );
         std::fs::write(&first, b"x").expect("seed collision");
         let second = unique_destination(&dir, "IMG_0001/CR2:*.JPG");
-        assert_eq!(second.file_name().unwrap().to_string_lossy(), "IMG_0001_CR2__ (1).JPG");
+        assert_eq!(
+            second.file_name().unwrap().to_string_lossy(),
+            "IMG_0001_CR2__ (1).JPG"
+        );
         let fallback = unique_destination(&dir, "///");
-        assert!(fallback.file_name().unwrap().to_string_lossy().ends_with(".jpg"));
+        assert!(
+            fallback
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .ends_with(".jpg")
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }
