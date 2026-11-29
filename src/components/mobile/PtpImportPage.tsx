@@ -177,19 +177,23 @@ export default function PtpImportPage({
 
   const enterFolder = useCallback(
     (obj: PtpObject) => {
+      // 自检修复：加载中重复下钻/上跳会产生并发 list_objects 竞态与
+      // folderStack 重复压栈（返回需多按几次），统一在加载期间忽略导航。
+      if (loadingList) return;
       setFolderStack((stack) => [...stack, obj.handle]);
       void refreshList(obj.handle);
     },
-    [refreshList],
+    [loadingList, refreshList],
   );
 
   const goUpFolder = useCallback(() => {
+    if (loadingList) return;
     setFolderStack((stack) => {
       const next = stack.slice(0, -1);
       void refreshList(next.length ? next[next.length - 1] : null);
       return next;
     });
-  }, [refreshList]);
+  }, [loadingList, refreshList]);
 
   const download = useCallback(
     async (obj: PtpObject) => {
@@ -235,8 +239,9 @@ export default function PtpImportPage({
       <div className="flex shrink-0 items-center gap-2 border-b border-border-color px-3 py-2">
         {camera && folderStack.length > 0 ? (
           <button
-            className="rounded-lg p-2 hover:bg-bg-secondary"
+            className="rounded-lg p-2 hover:bg-bg-secondary disabled:opacity-50"
             onClick={goUpFolder}
+            disabled={loadingList}
             aria-label={t('ptp.back')}
           >
             <ChevronLeft size={20} />

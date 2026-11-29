@@ -947,8 +947,11 @@ export default function SettingsPanel({
     // GPU compute 预览，探测失败由后端自动回退 CPU；Linux 维持默认关闭）。
     useWgpuRenderer:
       appSettings?.useWgpuRenderer ?? (osPlatform === 'linux' ? false : true),
-    thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
-    imageCacheSize: appSettings?.imageCacheSize ?? 5,
+    // 自检修复：前端缺省值与后端 AppSettings::default 的 Android 分档保持一致
+    // （缩略图线程 2、图像缓存 2GB），避免 Android 上未显式设置时 UI 显示与
+    // 后端实际生效值不一致。
+    thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? (osPlatform === 'android' ? 2 : 4),
+    imageCacheSize: appSettings?.imageCacheSize ?? (osPlatform === 'android' ? 2 : 5),
     rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
     rawPreprocessingSharpening: appSettings?.rawPreprocessingSharpening ?? 0.35,
     applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
@@ -1001,7 +1004,8 @@ export default function SettingsPanel({
     ];
     return rawOptions.filter((opt) => {
       if (opt.value === 'metal' && osPlatform !== 'macos') return false;
-      if (opt.value === 'dx12' && osPlatform === 'macos') return false;
+      if (opt.value === 'dx12' && (osPlatform === 'macos' || osPlatform === 'android')) return false;
+      // 自检修复（Android）：DirectX 12 / Metal 在 Android 上均为无效后端，隐藏
       return true;
     });
   }, [t, osPlatform]);
@@ -1560,18 +1564,26 @@ export default function SettingsPanel({
                     </div>
                   </div>
 
-                  <div className="p-4 sm:p-6 bg-surface rounded-xl shadow-md">
-                    <WatchedFoldersSettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
-                  </div>
-
-                  <div className="p-4 sm:p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
-                      {t('settings.updater.title')}
-                    </Text>
-                    <div className="space-y-8">
-                      <UpdaterSettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
+                  {/* 自检修复（Android）：目录监视依赖桌面目录选择器，Android SAF
+                      无法选目录（按钮恒无效）；且图库根固定为内部库根，无需监视配置。 */}
+                  {osPlatform !== 'android' && (
+                    <div className="p-4 sm:p-6 bg-surface rounded-xl shadow-md">
+                      <WatchedFoldersSettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
                     </div>
-                  </div>
+                  )}
+
+                  {/* 自检修复（Android）：更新器仅桌面（desktop-cloud 能力限制），
+                      UpdaterSettings 在 Android 返回 null，此前只剩一张空标题卡片。 */}
+                  {osPlatform !== 'android' && (
+                    <div className="p-4 sm:p-6 bg-surface rounded-xl shadow-md">
+                      <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
+                        {t('settings.updater.title')}
+                      </Text>
+                      <div className="space-y-8">
+                        <UpdaterSettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
+                      </div>
+                    </div>
+                  )}
 
                   <div className="p-4 sm:p-6 bg-surface rounded-xl shadow-md">
                     <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">

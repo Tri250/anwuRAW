@@ -24,7 +24,11 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
 /// Upper bound for a single PTP/IP packet body (512 MB covers any dataset a
 /// camera can return in one transfer while still catching corrupted headers).
-const MAX_PACKET_LEN: usize = 512 * 1024 * 1024;
+// 自检加固：单包长度上限从 512MB 收紧到 4MB。真实相机的最大合法包为
+// 512KB 数据块（DATA_CHUNK）与 KB 级 ObjectInfo/DeviceInfo 元数据，4MB 已
+// 有 8 倍余量；异常固件或被入侵的热点此前可借长度前缀触发 512MB 单次分配，
+// 在手机上足以造成 OOM。
+const MAX_PACKET_LEN: usize = 4 * 1024 * 1024;
 
 // --- PTP/IP packet container types (u32 LE length + u32 LE type + payload) ---
 const PT_INIT_CMD_REQ: u32 = 0x0000_0001;
