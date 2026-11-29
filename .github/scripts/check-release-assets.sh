@@ -30,8 +30,24 @@ resolve_release_id() {
     return 0
   fi
   if [ -n "${TAG:-}" ]; then
-    gh api "repos/${REPOSITORY}/releases/tags/${TAG}" --jq '.id' 2>/dev/null
-    return 0
+    # /releases/tags/{tag} 对 draft release 返回 404（draft 的 tag ref 尚未
+    # 正式存在）。先查 tags API，未命中再回退列表 API 按 tag_name 匹配，
+    # 与 release.yml prepare 的解析逻辑保持一致。
+    local via_tag
+    via_tag="$(gh api "repos/${REPOSITORY}/releases/tags/${TAG}" --jq '.id' 2>/dev/null || true)"
+    if [ -n "${via_tag}" ]; then
+      printf '%s' "${via_tag}"
+      return 0
+    fi
+    local via_list
+    via_list="$(GH_RELEASE_TAG="${TAG}" gh api --paginate \
+      "repos/${REPOSITORY}/releases?per_page=100" \
+      --jq '.[] | select(.tag_name == env.GH_RELEASE_TAG) | .id' 2>/dev/null | head -n 1 || true)"
+    if [ -n "${via_list}" ]; then
+      printf '%s' "${via_list}"
+      return 0
+    fi
+    return 1
   fi
   return 1
 }
