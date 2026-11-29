@@ -26,7 +26,14 @@ use crate::image_processing::{
 pub struct Lut {
     pub size: u32,
     pub data: Vec<f32>,
+    /// LUT 查找域（DOMAIN_MIN/DOMAIN_MAX）。非单位域的 LUT 在解析完成后会被
+    /// 归一化重采样到 [0,1]（`normalize_lut_domain`），GPU 管线始终按单位域采样。
+    pub domain_min: [f32; 3],
+    pub domain_max: [f32; 3],
 }
+
+/// 契约解析的探测窗口（与旧启发式的 12 行一致）。
+const LOOK_CONTRACT_PROBE_LINES: usize = 12;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,34 +54,101 @@ pub struct LutPreviewRequest {
 
 /// Log-encoded LUTs (F-Log2 / V-Log) take a scene-referred input, so they run before tone mapping.
 /// Display-referred LUTs declare `Gamma: sRGB to sRGB` and must run after tone mapping instead.
-fn detect_lut_is_scene_referred(path: &Path) -> bool {
+///
+/// 判定已从单一启发式升级为结构化契约解析（对齐 RawLab 的 look contract）：
+/// 优先读取 cube 头部的 `#Gamma: <in> to <out>` 声明，按输入侧 transfer 是否为
+/// 显示域（sRGB / BT.709 / Rec.709 / display）判定；无 Gamma 声明时保持旧默认
+/// （scene-referred），与全部内置 LUT 的历史行为一致。
+#[derive(Debug, Clone, PartialEq)]
+pub struct LutColorContract {
+    pub gamma_in: Option<String>,
+    pub gamma_out: Option<String>,
+    pub gamut_in: Option<String>,
+    pub gamut_out: Option<String>,
+}
+
+/// 从 cube 头部注释解析 `#Gamma: A to B` / `#Gamut: A to B` 色彩契约。
+/// 与 RawLab 的 look 契约格式一致：键名不区分大小写、值内空格不敏感。
+/// 只扫描文件头部 `LOOK_CONTRACT_PROBE_LINES` 行（与旧行为窗口一致）。
+pub fn parse_lut_color_contract(path: &Path) -> LutColorContract {
+    let mut contract = LutColorContract {
+        gamma_in: None,
+        gamma_out: None,
+        gamut_in: None,
+        gamut_out: None,
+    };
     let Ok(file) = File::open(path) else {
-        return true;
+        return contract;
     };
     let mut reader = BufReader::new(file);
     let mut line = String::new();
-    let mut inspected = 0;
-    while inspected < 12 {
+    for _ in 0..LOOK_CONTRACT_PROBE_LINES {
         line.clear();
         match reader.read_line(&mut line) {
             Ok(0) => break,
             Ok(_) => {}
-            Err(_) => return true,
+            Err(_) => break,
         }
-        inspected += 1;
         let trimmed = line.trim();
         if !trimmed.starts_with('#') {
             continue;
         }
-        if trimmed
-            .replace(' ', "")
-            .to_lowercase()
-            .contains("gamma:srgbto")
-        {
-            return false;
+        // 归一化 "#Gamma: F-Log2 to PROVIA" -> ("gamma", "f-log2 to provia")。
+        let normalized = trimmed.trim_start_matches('#').trim();
+        let Some((key, value)) = normalized.split_once(':') else {
+            continue;
+        };
+        let key = key.trim().to_lowercase();
+        let value = value.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+        // 契约值为 "<in> to <out>"；"to" 大小写不敏感。
+        let Some(split_at) = value.rfind(" to ") else {
+            continue;
+        };
+        let (input, output) = (
+            value[..split_at].trim().to_string(),
+            value[split_at + 4..].trim().to_string(),
+        );
+        match key.as_str() {
+            "gamma" => {
+                contract.gamma_in = Some(input);
+                contract.gamma_out = Some(output);
+            }
+            "gamut" => {
+                contract.gamut_in = Some(input);
+                contract.gamut_out = Some(output);
+            }
+            _ => {}
         }
     }
-    true
+    contract
+}
+
+/// 显示域（display-referred）输入 transfer 关键词：sRGB、BT.709/Rec.709 与
+/// 通用 display 标注。gamma 2.2/2.4（无色域标注的显示曲线）同样视为显示域。
+fn is_display_referred_transfer(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.contains("srgb")
+        || n.contains("709")
+        || n.contains("display")
+        || n.contains("gamma 2.2")
+        || n.contains("gamma 2.4")
+        || n.contains("g2.2")
+        || n.contains("g2.4")
+        || n.contains("g22")
+        || n.contains("g24")
+}
+
+/// 契约缺失或输入 transfer 无法识别时，保持旧行为：按 scene-referred 处理。
+pub fn contract_is_scene_referred(contract: &LutColorContract) -> bool {
+    match &contract.gamma_in {
+        Some(gamma_in) => !is_display_referred_transfer(gamma_in),
+        None => true,
+    }
+}
+
+/// 供渲染器决定 LUT 应用阶段的入口：scene-referred 在 tone mapping 前采样。
+pub fn detect_lut_is_scene_referred(path: &Path) -> bool {
+    contract_is_scene_referred(&parse_lut_color_contract(path))
 }
 
 #[derive(Serialize)]
@@ -299,6 +373,8 @@ fn import_android_lut(source: &str) -> anyhow::Result<()> {
 fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
     let mut size: Option<u32> = None;
     let mut data: Vec<f32> = Vec::new();
+    let mut domain_min = [0.0f32; 3];
+    let mut domain_max = [1.0f32; 3];
     let mut line_num = 0;
 
     for line in reader.lines() {
@@ -316,7 +392,25 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
         }
 
         match parts[0].to_uppercase().as_str() {
-            "TITLE" | "DOMAIN_MIN" | "DOMAIN_MAX" => continue,
+            "TITLE" => continue,
+
+            "DOMAIN_MIN" | "DOMAIN_MAX" => {
+                // 解析查找域；任一数值非法时保持该轴默认值，不让整个 LUT 失效。
+                if parts.len() >= 4
+                    && let Ok(values) = parts[1..4]
+                        .iter()
+                        .map(|v| v.parse::<f32>())
+                        .collect::<Result<Vec<_>, _>>()
+                    && let Ok(domain) = <[f32; 3]>::try_from(values)
+                {
+                    if parts[0].eq_ignore_ascii_case("DOMAIN_MIN") {
+                        domain_min = domain;
+                    } else {
+                        domain_max = domain;
+                    }
+                }
+                continue;
+            }
 
             "LUT_3D_SIZE" => {
                 if parts.len() < 2 {
@@ -405,7 +499,87 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
     Ok(Lut {
         size: lut_size,
         data,
+        domain_min,
+        domain_max,
     })
+}
+
+/// 把非单位查找域 [low, high] 的 LUT 重采样到单位域 [0,1]。
+///
+/// GPU shader 固定按 uv∈[0,1] 等距采样（假定网格点 i 对应输入 i/(N-1)）。
+/// 对 DOMAIN_MIN/MAX 非 [0,1] 的外部 LUT，正确的查询坐标应为 `(x-low)/span`；
+/// 这里将该坐标变换一次性烘焙进网格数据：新网格点 j 存原网格在
+/// `(j/(N-1) - low) / span * (N-1)` 处的（线性插值）值，渲染路径零改动。
+///
+/// 两个网格都是轴对齐等距网格，因此可分解为 R/G/B 三轴独立的 1D 重采样。
+fn normalize_lut_domain(mut lut: Lut) -> Lut {
+    let unit_min = |v: &[f32; 3]| v[0] == 0.0 && v[1] == 0.0 && v[2] == 0.0;
+    let unit_max = |v: &[f32; 3]| v[0] == 1.0 && v[1] == 1.0 && v[2] == 1.0;
+    if (unit_min(&lut.domain_min) && unit_max(&lut.domain_max)) || lut.size < 2 {
+        return lut;
+    }
+
+    let n = lut.size as usize;
+    let spans = [
+        lut.domain_max[0] - lut.domain_min[0],
+        lut.domain_max[1] - lut.domain_min[1],
+        lut.domain_max[2] - lut.domain_min[2],
+    ];
+    // 退化域（span<=0 或非有限值）无法映射，保持原样交由 shader clamp。
+    if spans.iter().any(|s| !s.is_finite() || *s <= 0.0) {
+        return lut;
+    }
+
+    // .cube 数据布局：index = (b*N*N + g*N + r)，r 轴最快。
+    // 沿某轴的“线”= 其余两轴固定的网格序列。逐枚举其余两维坐标并计算
+    // 线首的浮点偏移，避免跨轴 base 步进不均导致的索引错误。
+    let strides = [1usize, n, n * n];
+    let mut src = std::mem::take(&mut lut.data);
+    let mut dst = vec![0.0f32; src.len()];
+
+    for axis in 0..3usize {
+        let (low, span) = (lut.domain_min[axis], spans[axis]);
+        let stride = strides[axis];
+        let cross_stride = 3 * stride; // 同一条线内相邻网格点的浮点偏移
+        // 沿轴提前算好全部目标位置（输入 0..1 均匀网格 -> 原索引）。
+        let positions: Vec<f32> = (0..n)
+            .map(|j| {
+                let x = j as f32 / (n - 1) as f32;
+                ((x - low) / span) * (n - 1) as f32
+            })
+            .collect();
+        let others: Vec<usize> = (0..3).filter(|d| *d != axis).collect();
+        for v in 0..n {
+            for u in 0..n {
+                let mut coord = [0usize; 3];
+                coord[others[0]] = u;
+                coord[others[1]] = v;
+                let base = (coord[2] * n * n + coord[1] * n + coord[0]) * 3;
+                for j in 0..n {
+                    let pos = positions[j].clamp(0.0, (n - 1) as f32);
+                    let i0 = pos.floor() as usize;
+                    let i1 = (i0 + 1).min(n - 1);
+                    let t = pos - i0 as f32;
+                    for c in 0..3usize {
+                        let a = src[base + i0 * cross_stride + c];
+                        let b = src[base + i1 * cross_stride + c];
+                        dst[base + j * cross_stride + c] = a + (b - a) * t;
+                    }
+                }
+            }
+        }
+        std::mem::swap(&mut src, &mut dst);
+    }
+
+    lut.data = src;
+    lut.domain_min = [0.0; 3];
+    lut.domain_max = [1.0; 3];
+    lut
+}
+
+/// 解析后的统一出口：保证进入 GPU 管线的 LUT 查找域恒为单位域。
+fn finalize_lut(lut: Lut) -> Lut {
+    normalize_lut_domain(lut)
 }
 
 fn parse_3dl(reader: impl BufRead) -> anyhow::Result<Lut> {
@@ -442,7 +616,12 @@ fn parse_3dl(reader: impl BufRead) -> anyhow::Result<Lut> {
         ));
     }
 
-    Ok(Lut { size, data })
+    Ok(Lut {
+        size,
+        data,
+        domain_min: [0.0; 3],
+        domain_max: [1.0; 3],
+    })
 }
 
 fn parse_hald(image: DynamicImage) -> anyhow::Result<Lut> {
@@ -474,7 +653,12 @@ fn parse_hald(image: DynamicImage) -> anyhow::Result<Lut> {
         data.push(pixel[2] as f32 / 255.0);
     }
 
-    Ok(Lut { size, data })
+    Ok(Lut {
+        size,
+        data,
+        domain_min: [0.0; 3],
+        domain_max: [1.0; 3],
+    })
 }
 
 pub fn parse_lut_file(path_str: &str) -> anyhow::Result<Lut> {
@@ -527,7 +711,7 @@ pub fn parse_lut_file(path_str: &str) -> anyhow::Result<Lut> {
             (ext, None)
         };
 
-    match extension.as_str() {
+    let lut = match extension.as_str() {
         "cube" => {
             if let Some(b) = bytes {
                 parse_cube(BufReader::new(Cursor::new(b)))
@@ -553,7 +737,10 @@ pub fn parse_lut_file(path_str: &str) -> anyhow::Result<Lut> {
             parse_hald(img)
         }
         _ => Err(anyhow!("Unsupported LUT file format: {}", extension)),
-    }
+    }?;
+
+    // 非 [0,1] 查找域的外部 LUT 在此归一化，GPU 管线恒按单位域采样。
+    Ok(finalize_lut(lut))
 }
 
 pub fn generate_identity_lut_image(size: u32) -> DynamicImage {
@@ -957,5 +1144,202 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 14, "参与一致性校验的大师 LUT 数量应为 14");
+    }
+
+    #[test]
+    fn contract_parses_gamma_and_gamut_declarations() {
+        // 对齐 RawLab look contract：#Gamma/#Gamut 声明需被结构化解析。
+        let dir = std::env::temp_dir().join("anwuraw_lut_contract_test");
+        std::fs::create_dir_all(&dir).expect("创建临时目录");
+        let cases: [(&str, &str, [Option<&str>; 4], bool); 3] = [
+            (
+                "display",
+                "# Gamma: sRGB to sRGB\n# Gamut: ITU-R BT.709 to ITU-R BT.709\nLUT_3D_SIZE 2\n",
+                [Some("srgb"), Some("srgb"), Some("itu-r bt.709"), Some("itu-r bt.709")],
+                false, // 显示域输入 -> display-referred
+            ),
+            (
+                "flog2",
+                "#Gamma:F-Log2 to PROVIA\n#Gamut:F-Gamut to ITU-R BT.709\nLUT_3D_SIZE 2\n",
+                [Some("f-log2"), Some("provia"), Some("f-gamut"), Some("itu-r bt.709")],
+                true, // Log 输入 -> scene-referred
+            ),
+            (
+                "nocontract",
+                "LUT_3D_SIZE 2\n",
+                [None, None, None, None],
+                true, // 无声明 -> 保持旧默认 scene-referred
+            ),
+        ];
+        for (name, body, expected, scene) in cases {
+            let path = dir.join(format!("{name}.cube"));
+            std::fs::write(&path, body).expect("写入测试 LUT");
+            let contract = parse_lut_color_contract(&path);
+            assert_eq!(contract.gamma_in.as_deref(), expected[0], "{name} gamma_in");
+            assert_eq!(contract.gamma_out.as_deref(), expected[1], "{name} gamma_out");
+            assert_eq!(contract.gamut_in.as_deref(), expected[2], "{name} gamut_in");
+            assert_eq!(contract.gamut_out.as_deref(), expected[3], "{name} gamut_out");
+            assert_eq!(
+                contract_is_scene_referred(&contract),
+                scene,
+                "{name} scene 判定"
+            );
+            assert_eq!(
+                detect_lut_is_scene_referred(&path),
+                scene,
+                "{name} detect 入口判定"
+            );
+        }
+    }
+
+    /// 旧启发式（升级前行为）：头 12 行出现 "gamma:srgbto" 即 display。
+    /// 用于回归验证新契约解析对全部内置 LUT 的判定与历史行为一致。
+    fn legacy_heuristic_is_scene_referred(path: &Path) -> bool {
+        let Ok(file) = File::open(path) else {
+            return true;
+        };
+        let mut reader = BufReader::new(file);
+        let mut line = String::new();
+        for _ in 0..12 {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(_) => return true,
+            }
+            let trimmed = line.trim();
+            if !trimmed.starts_with('#') {
+                continue;
+            }
+            if trimmed.replace(' ', "").to_lowercase().contains("gamma:srgbto") {
+                return false;
+            }
+        }
+        true
+    }
+
+    #[test]
+    fn builtin_luts_contract_matches_legacy_and_domain_is_unit() {
+        // 回归保护：契约解析升级后，全部内置 LUT 的 scene/display 判定必须与
+        // 旧启发式一致，且查找域为单位域（归一化路径不得改变渲染行为）。
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let mut checked = 0usize;
+        for subdir in ["film_luts", "master_luts"] {
+            let dir = root.join(subdir);
+            for entry in std::fs::read_dir(&dir).expect("内置 LUT 目录应存在") {
+                let path = entry.expect("读取目录项失败").path();
+                if path.extension().and_then(|e| e.to_str()) != Some("cube") {
+                    continue;
+                }
+                assert_eq!(
+                    detect_lut_is_scene_referred(&path),
+                    legacy_heuristic_is_scene_referred(&path),
+                    "判定与旧启发式不一致: {:?}",
+                    path
+                );
+                let lut = parse_lut_file(path.to_str().expect("路径应为 UTF-8"))
+                    .unwrap_or_else(|e| panic!("内置 LUT 解析失败 {:?}: {}", path, e));
+                assert_eq!(lut.domain_min, [0.0; 3], "内置 LUT DOMAIN_MIN 应为单位域: {:?}", path);
+                assert_eq!(lut.domain_max, [1.0; 3], "内置 LUT DOMAIN_MAX 应为单位域: {:?}", path);
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 74, "内置 cube LUT 总数应为 74（60 film + 14 master）");
+    }
+
+    /// 构造 N³ identity-over-domain LUT：网格点 i 的三通道值 = 输入值
+    /// (low + i/(N-1)*span)，即域内恒等映射。数据布局与 .cube 规范一致。
+    fn build_identity_over_domain(n: u32, low: f32, span: f32) -> Vec<f32> {
+        let mut data = Vec::new();
+        for b in 0..n {
+            for g in 0..n {
+                for r in 0..n {
+                    for coord in [r, g, b] {
+                        data.push(low + (coord as f32 / (n - 1) as f32) * span);
+                    }
+                }
+            }
+        }
+        data
+    }
+
+    #[test]
+    fn normalize_lut_domain_resamples_non_unit_domain() {
+        // domain [0.5, 1.0]、域内恒等的 3³ LUT：归一化后 shader 以 uv 直接采样，
+        // 采样点 x 应得到原 LUT 在 clamp((x-0.5)/0.5, 0, 1) 输入处的值。
+        let lut = Lut {
+            size: 3,
+            data: build_identity_over_domain(3, 0.5, 0.5),
+            domain_min: [0.5; 3],
+            domain_max: [1.0; 3],
+        };
+        let normalized = normalize_lut_domain(lut);
+        assert_eq!(normalized.domain_min, [0.0; 3]);
+        assert_eq!(normalized.domain_max, [1.0; 3]);
+
+        let sample = |x: u32, y: u32, z: u32, c: usize| -> f32 {
+            let n = normalized.size as usize;
+            normalized.data[(z as usize * n * n + y as usize * n + x as usize) * 3 + c]
+        };
+        // j=0: 输入 0 -> clamp 到域低端 0.5 -> 值 0.5；
+        // j=1: 输入 0.5 -> 原索引 (0.5-0.5)/0.5*2 = 0 -> 原网格值 0.5（恒等 LUT：LUT(0.5)=0.5）；
+        // j=2: 输入 1 -> 原索引 2 -> 值 1.0。
+        for axis_idx in 0..3usize {
+            assert!((sample(0, 0, 0, axis_idx) - 0.5).abs() < 1e-6, "低端 clamp");
+            assert!((sample(1, 1, 1, axis_idx) - 0.5).abs() < 1e-6, "中点映射");
+            assert!((sample(2, 2, 2, axis_idx) - 1.0).abs() < 1e-6, "高端 clamp");
+        }
+    }
+
+    #[test]
+    fn normalize_lut_domain_keeps_unit_domain_untouched() {
+        let data = build_identity_over_domain(3, 0.0, 1.0);
+        let original = data.clone();
+        let lut = Lut {
+            size: 3,
+            data,
+            domain_min: [0.0; 3],
+            domain_max: [1.0; 3],
+        };
+        let normalized = normalize_lut_domain(lut);
+        assert_eq!(normalized.data, original, "单位域 LUT 数据必须逐值不变");
+    }
+
+    #[test]
+    fn normalize_lut_domain_maps_each_axis_independently() {
+        // 仅 R 轴非单位域：R 采样点应被重映射，G/B 保持恒等。
+        let n = 3u32;
+        let mut data = Vec::new();
+        for b in 0..n {
+            for g in 0..n {
+                for r in 0..n {
+                    let rr = 0.5 + (r as f32 / 2.0) * 0.5; // R 域 [0.5, 1.0]
+                    data.push(rr);
+                    data.push(g as f32 / 2.0);
+                    data.push(b as f32 / 2.0);
+                }
+            }
+        }
+        let lut = Lut {
+            size: n,
+            data,
+            domain_min: [0.5, 0.0, 0.0],
+            domain_max: [1.0, 1.0, 1.0],
+        };
+        let normalized = normalize_lut_domain(lut);
+        let sample = |x: u32, y: u32, z: u32| -> (f32, f32, f32) {
+            let nn = normalized.size as usize;
+            let i = (z as usize * nn * nn + y as usize * nn + x as usize) * 3;
+            (normalized.data[i], normalized.data[i + 1], normalized.data[i + 2])
+        };
+        // uv=(0,0.5,1) 查询：R 通道取原 LUT 在 clamp((uv-0.5)/0.5) 处 = 0.5/1.0 端点；
+        let (r0, g0, b0) = sample(0, 1, 2);
+        assert!((r0 - 0.5).abs() < 1e-6, "R 低端 clamp，得到 {}", r0);
+        assert!((g0 - 0.5).abs() < 1e-6);
+        assert!((b0 - 1.0).abs() < 1e-6);
+        let (r1, g1, b1) = sample(2, 1, 0);
+        assert!((r1 - 1.0).abs() < 1e-6, "R 高端 clamp，得到 {}", r1);
+        assert!((g1 - 0.5).abs() < 1e-6);
+        assert!((b1 - 0.0).abs() < 1e-6);
     }
 }
