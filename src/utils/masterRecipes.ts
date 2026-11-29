@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import recipeCatalog from './masterRecipes.json';
 import type { Adjustments, Coord, Hsl } from './adjustments';
 import { INITIAL_ADJUSTMENTS } from './adjustments';
@@ -61,6 +62,8 @@ export interface MasterRecipe {
   legacyDefaults?: MasterRecipeLegacyDefaults;
   lutFileName: string;
   name: string;
+  /** 中文名称（仅展示用；LUT 匹配键始终是 `name`，内置 LUT 以 `大师·<name>.cube` 命名） */
+  nameZh?: string;
   saturationDelta: number;
   settingsVersion?: number;
   shadowsDelta: number;
@@ -227,6 +230,26 @@ export const recipeToAdjustments = (
 export const MASTER_LUT_IS_SCENE_REFERRED = false;
 
 export const masterLutBaseName = (recipe: MasterRecipe) => `${MASTER_LUT_NAME_PREFIX}${recipe.name}`;
+
+/**
+ * 配方展示名：中文 UI（zh/zh-TW 等）优先使用目录中的 `nameZh`，其余语言回落
+ * 原名。`name` 同时是 LUT 匹配键（`大师·<name>.cube`），改名会破坏解析链路，
+ * 因此中文只在展示层切换。
+ */
+export const recipeDisplayName = (recipe: MasterRecipe): string =>
+  i18next.resolvedLanguage?.startsWith('zh') && recipe.nameZh ? recipe.nameZh : recipe.name;
+
+/**
+ * 已应用 LUT 名的展示名：`大师·<name>` → `大师·<中文名>`。状态里存的
+ * `lutName` 仍是匹配键（与内置 `大师·<name>.cube` 文件名对应），此处仅切展示层。
+ */
+export const lutDisplayName = (lutName: string | null | undefined): string => {
+  if (!lutName || !i18next.resolvedLanguage?.startsWith('zh') || !lutName.startsWith(MASTER_LUT_NAME_PREFIX)) {
+    return lutName ?? '';
+  }
+  const recipe = MASTER_RECIPES.find((r) => r.name === lutName.slice(MASTER_LUT_NAME_PREFIX.length));
+  return recipe ? `${MASTER_LUT_NAME_PREFIX}${recipeDisplayName(recipe)}` : lutName;
+};
 
 export const masterRecipeArtworkUrl = (recipeId: string) => `/master-recipes/${recipeId}.png`;
 

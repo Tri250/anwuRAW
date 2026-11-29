@@ -18,6 +18,7 @@ import {
   RecipeAdjustmentPatch,
   masterLutBaseName,
   masterRecipeArtworkUrl,
+  recipeDisplayName,
   recipeToAdjustments,
   resolveMasterLutEntry,
   snapshotRecipeAdjustments,
@@ -179,10 +180,10 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
           verifiedIsSceneReferred = entry.isSceneReferred ?? MASTER_LUT_IS_SCENE_REFERRED;
         } catch (error) {
           console.error('Master recipe LUT failed to load:', error);
-          toast.warn(t('editor.masterRecipes.missingLut', { name: recipe.name }));
+          toast.warn(t('editor.masterRecipes.missingLut', { name: recipeDisplayName(recipe) }));
         }
       } else {
-        toast.warn(t('editor.masterRecipes.missingLut', { name: recipe.name }));
+        toast.warn(t('editor.masterRecipes.missingLut', { name: recipeDisplayName(recipe) }));
       }
 
       setAdjustments((prev: Adjustments) => ({
@@ -350,7 +351,7 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
                     <div className="relative aspect-square w-full overflow-hidden bg-bg-tertiary">
                       <img
                         src={masterRecipeArtworkUrl(recipe.id)}
-                        alt={recipe.name}
+                        alt={recipeDisplayName(recipe)}
                         className="h-full w-full object-cover"
                         draggable={false}
                         loading="lazy"
@@ -370,7 +371,7 @@ export default function MasterRecipesModal({ isOpen, onClose }: MasterRecipesMod
                     </div>
                     <div className="p-2">
                       <Text color={TextColors.primary} weight={TextWeights.medium} className="truncate">
-                        {recipe.name}
+                        {recipeDisplayName(recipe)}
                       </Text>
                       <Text variant={TextVariants.small} color={TextColors.secondary} className="truncate">
                         {recipe.subtitle}

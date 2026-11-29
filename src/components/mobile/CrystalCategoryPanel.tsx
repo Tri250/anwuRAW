@@ -75,6 +75,7 @@ import {
   RECIPE_INTENSITY_DEFAULT,
   RECIPE_INTENSITY_MAX,
   masterLutBaseName,
+  recipeDisplayName,
   recipeToAdjustments,
   snapshotRecipeAdjustments,
   type MasterRecipe,
@@ -2188,7 +2189,7 @@ function FxPanel() {
       verifiedLutSize = parsed.size;
     } catch (error) {
       console.error('Master recipe LUT failed to load:', error);
-      toast.warn(t('editor.masterRecipes.missingLut', { name: recipe.name }));
+      toast.warn(t('editor.masterRecipes.missingLut', { name: recipeDisplayName(recipe) }));
     }
 
     applyPatch({
@@ -2531,7 +2532,7 @@ function FxPanel() {
                     )}
                   </span>
                   <span className="cx-lut-name">
-                    {recipe?.name ?? entry.name.replace(/^大师·/, '')}
+                    {recipe ? recipeDisplayName(recipe) : entry.name.replace(/^大师·/, '')}
                   </span>
                 </button>
               );

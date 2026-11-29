@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useContextMenu } from '../../context/ContextMenuContext';
 import { toast } from 'react-toastify';
+import { lutDisplayName } from '../../utils/masterRecipes';
 import Slider from './Slider';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -264,9 +265,9 @@ export default function LUTControl({
           <button
             onClick={() => setIsExpanded((value) => !value)}
             className="flex items-center gap-1 text-sm text-text-secondary select-none cursor-pointer hover:text-accent transition-colors"
-            data-tooltip={lutName || t('ui.lut.selectLutFile')}
+            data-tooltip={lutDisplayName(lutName) || t('ui.lut.selectLutFile')}
           >
-            <span className="truncate max-w-35 text-right">{lutName || t('ui.lut.select')}</span>
+            <span className="truncate max-w-35 text-right">{lutDisplayName(lutName) || t('ui.lut.select')}</span>
             <ChevronDown size={16} className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
           </button>
         </div>
