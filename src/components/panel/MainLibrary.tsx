@@ -815,6 +815,7 @@ export default function MainLibrary(props: MainLibraryProps) {
       {props.isAndroid && (
         <PtpImportPage
           open={isPtpImportOpen}
+          onDownloaded={props.onLibraryRefresh}
           onClose={() => {
             setIsPtpImportOpen(false);
             props.onLibraryRefresh();

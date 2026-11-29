@@ -339,24 +339,115 @@ impl PtpSession {
     /// Downloads the object and writes it to `dest` atomically
     /// (temp file + rename, so an interrupted transfer never leaves a
     /// half-written "image" in the library).
-    pub fn download_object(&mut self, handle: u32, dest: &Path) -> Result<u64, String> {
-        let (_, _, data) = self.execute(OP_GET_OBJECT, 1, &[handle])?;
-        if data.is_empty() {
-            return Err(format!("Camera returned no data for handle 0x{handle:08X}."));
-        }
+    ///
+    /// 数据阶段流式落盘：DATA 块边收边写 `.part` 文件并通过
+    /// `on_progress(received, total)` 汇报进度（无线传输大 RAW 时前端可显示
+    /// 百分比），不再把整个文件驻留内存。任何失败都会清理临时文件。
+    pub fn download_object(
+        &mut self,
+        handle: u32,
+        dest: &Path,
+        mut on_progress: impl FnMut(u64, u64),
+    ) -> Result<u64, String> {
+        self.send_operation(OP_GET_OBJECT, 1, &[handle])?;
+
         let tmp = dest.with_file_name(format!(
             "{}.part",
             dest.file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| "download".to_string())
         ));
-        std::fs::write(&tmp, &data)
-            .map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
+        // 失败统一清理 .part（上次中断也可能残留，写入前先移除）。
+        let _ = std::fs::remove_file(&tmp);
+
+        let result = self.stream_object_data(&tmp, &mut on_progress);
+        if let Err(e) = result {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        let received = result.unwrap();
+
         std::fs::rename(&tmp, dest).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
             format!("Failed to finalize {}: {e}", dest.display())
         })?;
-        Ok(data.len() as u64)
+        Ok(received)
+    }
+
+    /// GetObject 的流式接收路径：DATA 块直接写入 `tmp`，尾块对齐字节补写，
+    /// 响应码非 OK 时报错（临时文件由调用方负责清理）。
+    fn stream_object_data(
+        &mut self,
+        tmp: &Path,
+        on_progress: &mut dyn FnMut(u64, u64),
+    ) -> Result<u64, String> {
+        use std::io::Write as _;
+
+        let mut file = std::fs::File::create(tmp)
+            .map_err(|e| format!("Failed to create {}: {e}", tmp.display()))?;
+        let mut expected_total: Option<u64> = None;
+        let mut received: u64 = 0;
+        let mut last_reported: u64 = 0;
+
+        loop {
+            let (ptype, payload) = read_packet(&mut self.cmd)?;
+            match ptype {
+                PT_DATA_START => {
+                    if payload.len() < 8 {
+                        return Err("Truncated PTP/IP DataStart packet.".to_string());
+                    }
+                    expected_total =
+                        Some(u32::from_le_bytes(payload[4..8].try_into().unwrap()) as u64);
+                }
+                PT_DATA => {
+                    let start = payload.len().min(4); // leading transaction id
+                    let chunk = &payload[start..];
+                    file.write_all(chunk)
+                        .map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
+                    received += chunk.len() as u64;
+                    // 节流：每 256KB 或进度收尾时汇报一次。
+                    if received - last_reported >= 256 * 1024 {
+                        on_progress(received, expected_total.unwrap_or(0));
+                        last_reported = received;
+                    }
+                }
+                PT_DATA_END => {
+                    // 对齐尾字节（长度 % 4）也属于数据集。
+                    if payload.len() > 8 {
+                        file.write_all(&payload[8..])
+                            .map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
+                        received += (payload.len() - 8) as u64;
+                    }
+                    if let Some(total) = expected_total {
+                        if received > total {
+                            file.set_len(total)
+                                .map_err(|e| format!("Failed to truncate {}: {e}", tmp.display()))?;
+                            received = total;
+                        }
+                    }
+                }
+                PT_OPERATION_RSP => {
+                    if payload.len() < 10 {
+                        return Err("Truncated PTP/IP Response packet.".to_string());
+                    }
+                    let code = u16::from_le_bytes([payload[0], payload[1]]);
+                    if code != RC_OK {
+                        return Err(format!(
+                            "PTP operation 0x1004 failed: 0x{code:04X} ({})",
+                            describe_response_code(code)
+                        ));
+                    }
+                    file.flush()
+                        .map_err(|e| format!("Failed to flush {}: {e}", tmp.display()))?;
+                    if received == 0 {
+                        return Err("Camera returned no data for the requested object.".to_string());
+                    }
+                    on_progress(received, expected_total.unwrap_or(received));
+                    return Ok(received);
+                }
+                _ => {} // probes, event packets: ignore on the command socket
+            }
+        }
     }
 }
 
@@ -616,7 +707,15 @@ pub fn ptp_ip_download_object(
         .as_mut()
         .ok_or("No PTP/IP camera is connected.")?;
     let dest = unique_destination(Path::new(&library_root), &filename);
-    let size = session.download_object(handle, &dest)?;
+    // 流式进度事件：前端按百分比展示无线传输进度。
+    let emitter = app_handle.clone();
+    let size = session.download_object(handle, &dest, move |received, total| {
+        use tauri::Emitter;
+        let _ = emitter.emit(
+            "ptp-download-progress",
+            serde_json::json!({ "handle": handle, "received": received, "total": total }),
+        );
+    })?;
     Ok(PtpDownloadResult {
         path: dest.to_string_lossy().to_string(),
         size,
@@ -790,10 +889,27 @@ mod tests {
         assert!(!objects[0].is_folder);
 
         let tmp = std::env::temp_dir().join(format!("ptp_ip_test_{}.jpg", std::process::id()));
+        let mut progress_events: Vec<(u64, u64)> = Vec::new();
         let written = session
-            .download_object(0x1234_5678, &tmp)
+            .download_object(0x1234_5678, &tmp, |received, total| {
+                progress_events.push((received, total));
+            })
             .expect("download");
         assert_eq!(written, 100003);
+        // 流式路径必须汇报进度且单调递增，最终值等于文件长度。
+        assert!(
+            !progress_events.is_empty(),
+            "流式下载必须至少汇报一次进度"
+        );
+        let (final_received, final_total) = *progress_events.last().expect("final progress");
+        assert_eq!(final_received, 100003);
+        assert_eq!(final_total, 100003);
+        assert!(
+            progress_events
+                .windows(2)
+                .all(|w| w[0].0 <= w[1].0),
+            "进度必须单调不减"
+        );
         let on_disk = std::fs::read(&tmp).expect("read temp");
         assert_eq!(on_disk.len(), 100003);
         assert!(on_disk.iter().all(|&b| b == 0xA5));

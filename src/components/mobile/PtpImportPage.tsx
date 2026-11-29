@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
 import {
   Camera,
@@ -52,9 +53,18 @@ function formatSize(bytes: number): string {
 /**
  * P0-3: PTP/IP（Wi-Fi，TCP 15740）无线相机导入页。
  * Android 图库悬浮按钮进入：连接相机 → 浏览（含文件夹下钻）→ 下载原图到
- * 应用内部图库根目录（后端 temp+rename 原子落盘），完成后刷新图库即可看到。
+ * 应用内部图库根目录（后端 temp+rename 原子落盘，流式进度事件
+ * `ptp-download-progress`），下载成功即触发图库刷新。
  */
-export default function PtpImportPage({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function PtpImportPage({
+  open,
+  onClose,
+  onDownloaded,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onDownloaded?: () => void;
+}) {
   const { t } = useTranslation();
   const [host, setHost] = useState('');
   const [connecting, setConnecting] = useState(false);
@@ -63,6 +73,7 @@ export default function PtpImportPage({ open, onClose }: { open: boolean; onClos
   const [loadingList, setLoadingList] = useState(false);
   const [folderStack, setFolderStack] = useState<number[]>([]);
   const [downloadingHandle, setDownloadingHandle] = useState<number | null>(null);
+  const [progressPct, setProgressPct] = useState<Record<number, number>>({});
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -71,6 +82,26 @@ export default function PtpImportPage({ open, onClose }: { open: boolean; onClos
       mountedRef.current = false;
     };
   }, []);
+
+  // 后端流式下载进度事件（received/total 字节）→ 百分比。
+  useEffect(() => {
+    if (!open) return;
+    let disposed = false;
+    const promise = listen<{ handle: number; received: number; total: number }>(
+      'ptp-download-progress',
+      (event) => {
+        if (disposed || !mountedRef.current) return;
+        const { handle, received, total } = event.payload;
+        const pct =
+          total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : 0;
+        setProgressPct((prev) => ({ ...prev, [handle]: pct }));
+      },
+    );
+    return () => {
+      disposed = true;
+      void promise.then((unlisten) => unlisten());
+    };
+  }, [open]);
 
   const handleError = useCallback(
     (message: unknown) => {
@@ -148,21 +179,37 @@ export default function PtpImportPage({ open, onClose }: { open: boolean; onClos
   const download = useCallback(
     async (obj: PtpObject) => {
       setDownloadingHandle(obj.handle);
+      setProgressPct((prev) => ({ ...prev, [obj.handle]: 0 }));
       try {
         const result = await invoke<{ path: string; size: number }>('ptp_ip_download_object', {
           handle: obj.handle,
           filename: obj.name,
         });
+        if (mountedRef.current) setProgressPct((prev) => ({ ...prev, [obj.handle]: 100 }));
         toast.success(t('ptp.downloaded', { name: obj.name }));
+        // 即时刷新图库，下载完成的照片无需关闭导入页就能出现。
+        onDownloaded?.();
         return result;
       } catch (err) {
         handleError(err);
         return null;
       } finally {
-        if (mountedRef.current) setDownloadingHandle(null);
+        if (mountedRef.current) {
+          setDownloadingHandle(null);
+          // 进度条停留一拍后清除，避免 100% 一闪而过。
+          window.setTimeout(() => {
+            if (mountedRef.current) {
+              setProgressPct((prev) => {
+                const next = { ...prev };
+                delete next[obj.handle];
+                return next;
+              });
+            }
+          }, 600);
+        }
       }
     },
-    [handleError, t],
+    [handleError, onDownloaded, t],
   );
 
   if (!open) return null;
@@ -287,9 +334,20 @@ export default function PtpImportPage({ open, onClose }: { open: boolean; onClos
                     onClick={() => void download(obj)}
                     disabled={downloadingHandle !== null}
                     aria-label={t('ptp.download')}
+                    title={
+                      downloadingHandle === obj.handle && progressPct[obj.handle] !== undefined
+                        ? `${progressPct[obj.handle]}%`
+                        : undefined
+                    }
                   >
                     {downloadingHandle === obj.handle ? (
-                      <Loader2 size={17} className="animate-spin" />
+                      progressPct[obj.handle] !== undefined && progressPct[obj.handle] > 0 ? (
+                        <span className="w-[17px] text-center text-[10px] font-semibold tabular-nums">
+                          {progressPct[obj.handle]}%
+                        </span>
+                      ) : (
+                        <Loader2 size={17} className="animate-spin" />
+                      )
                     ) : (
                       <Download size={17} />
                     )}
