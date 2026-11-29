@@ -920,4 +920,42 @@ mod tests {
         }
         assert_eq!(checked, 14, "内置大师 LUT 数量应为 14");
     }
+
+    #[test]
+    fn master_luts_match_film_lut_counterparts() {
+        // 回归保护：大师配方入口（master_luts）与特效 LUT 列表入口（film_luts 中
+        // 同名「大师·」副本）必须逐值一致。历史上 master_luts 写盘时轴序颠倒
+        // （红最快，违反 .cube 规范的蓝最快），按规范解析渲染时红蓝轴错乱，
+        // 两个入口同名 LUT 效果完全不同。
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let master_dir = root.join("master_luts");
+        let film_dir = root.join("film_luts");
+        let mut checked = 0usize;
+        for entry in std::fs::read_dir(&master_dir).expect("master_luts 目录应存在") {
+            let path = entry.expect("读取目录项失败").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("cube") {
+                continue;
+            }
+            let file_name = path.file_name().expect("应有文件名").to_os_string();
+            let film_path = film_dir.join(&file_name);
+            let master = parse_lut_file(path.to_str().expect("路径应为 UTF-8"))
+                .unwrap_or_else(|e| panic!("master LUT 解析失败 {:?}: {}", path, e));
+            let film = parse_lut_file(film_path.to_str().expect("路径应为 UTF-8"))
+                .unwrap_or_else(|e| panic!("film 副本缺失或解析失败 {:?}: {}", film_path, e));
+            assert_eq!(master.size, film.size, "尺寸不一致: {:?}", file_name);
+            assert_eq!(master.data.len(), film.data.len(), "数据量不一致: {:?}", file_name);
+            let mut worst = 0.0f32;
+            for (a, b) in master.data.iter().zip(film.data.iter()) {
+                worst = worst.max((a - b).abs());
+            }
+            assert!(
+                worst <= 1e-5,
+                "同名 LUT 逐值不一致 ({:?}): 最大偏差 {}",
+                file_name,
+                worst
+            );
+            checked += 1;
+        }
+        assert_eq!(checked, 14, "参与一致性校验的大师 LUT 数量应为 14");
+    }
 }
