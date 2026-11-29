@@ -5067,3 +5067,312 @@ pub async fn sample_point_color(
     .await
     .map_err(|e| format!("Task execution failed: {}", e))?
 }
+
+#[cfg(test)]
+mod tone_uniform_tests {
+    //! 调色模块全量自检（v2.1.25）：锁定「滑杆值 → uniform 数值」的语义契约。
+    //! 这些除数/乘数与 shader.wgsl 消费端一一对应，任何一侧改动都必须同步；
+    //! 本测试作为数值契约的回归防线。
+
+    use super::*;
+    use crate::white_balance::WhiteBalance;
+
+    fn build(adj: serde_json::Value) -> GlobalAdjustments {
+        get_global_adjustments_from_json(&adj, false, [0.0; 3], 0.0, None)
+    }
+
+    fn active_tools(pairs: &[(&str, bool)]) -> serde_json::Value {
+        let map: serde_json::Map<String, serde_json::Value> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), serde_json::json!(v)))
+            .collect();
+        serde_json::json!({ "activeTools": map })
+    }
+
+    /* ---------- 光效（basic 7 键） ---------- */
+
+    #[test]
+    fn basic_uniform_scaling_matches_shader_contract() {
+        let mut adj = active_tools(&[("basic", true)]);
+        adj["exposure"] = serde_json::json!(5.0);
+        adj["brightness"] = serde_json::json!(-2.0);
+        adj["contrast"] = serde_json::json!(100.0);
+        adj["highlights"] = serde_json::json!(-100.0);
+        adj["shadows"] = serde_json::json!(50.0);
+        adj["whites"] = serde_json::json!(100.0);
+        adj["blacks"] = serde_json::json!(-40.0);
+        let g = build(adj);
+        // 滑杆 ±5 / 0.8 → uniform EV ±6.25（shader: color * exp2(u)）
+        assert!((g.exposure - 6.25).abs() < 1e-4, "exposure={}", g.exposure);
+        assert!((g.brightness + 2.5).abs() < 1e-4, "brightness={}", g.brightness);
+        assert!((g.contrast - 1.0).abs() < 1e-4, "contrast={}", g.contrast);
+        // highlights/shadows /120 → ±0.8333
+        assert!((g.highlights + 100.0 / 120.0).abs() < 1e-4);
+        assert!((g.shadows - 50.0 / 120.0).abs() < 1e-4);
+        // whites/blacks /40 → ±2.5 / -1.0
+        assert!((g.whites - 2.5).abs() < 1e-4, "whites={}", g.whites);
+        assert!((g.blacks + 1.0).abs() < 1e-4, "blacks={}", g.blacks);
+    }
+
+    #[test]
+    fn basic_gate_off_zeroes_uniforms() {
+        let mut adj = active_tools(&[("basic", false)]);
+        adj["exposure"] = serde_json::json!(5.0);
+        adj["contrast"] = serde_json::json!(100.0);
+        adj["whites"] = serde_json::json!(100.0);
+        let g = build(adj);
+        assert_eq!(g.exposure, 0.0);
+        assert_eq!(g.contrast, 0.0);
+        assert_eq!(g.whites, 0.0);
+    }
+
+    /* ---------- 自然饱和度 / 饱和度（colorPresence） ---------- */
+
+    #[test]
+    fn presence_uniform_scaling() {
+        let mut adj = active_tools(&[("colorPresence", true)]);
+        adj["saturation"] = serde_json::json!(-100.0);
+        adj["vibrance"] = serde_json::json!(50.0);
+        let g = build(adj);
+        assert!((g.saturation + 1.0).abs() < 1e-4);
+        assert!((g.vibrance - 0.5).abs() < 1e-4);
+    }
+
+    /* ---------- HSL 8 色带（colorMixer） ---------- */
+
+    #[test]
+    fn hsl_band_order_and_scaling() {
+        // 前端色带顺序 reds→oranges→...→magentas 必须落到 shader HSL_RANGES
+        // 的同名索引（Red/Orange/Yellow/Green/Aqua/Blue/Purple/Magenta）。
+        let mut adj = active_tools(&[("colorMixer", true)]);
+        let hue = |v: i32| serde_json::json!({ "hue": v, "saturation": 0, "luminance": 0 });
+        adj["hsl"] = serde_json::json!({
+            "reds": hue(100), "oranges": hue(-100), "yellows": hue(50),
+            "greens": hue(-50), "aquas": hue(25), "blues": hue(-25),
+            "purples": hue(10), "magentas": hue(-10),
+        });
+        let g = build(adj);
+        let expected = [100.0, -100.0, 50.0, -50.0, 25.0, -25.0, 10.0, -10.0];
+        for (i, e) in expected.iter().enumerate() {
+            let got = g.hsl[i].hue;
+            assert!(
+                (got - e * 0.3).abs() < 1e-4,
+                "band {i}: got {got}, want {}（滑杆 ×0.3 hue 契约）",
+                e * 0.3
+            );
+        }
+        // sat/lum /100 契约
+        let mut adj2 = active_tools(&[("colorMixer", true)]);
+        adj2["hsl"] = serde_json::json!({
+            "blues": { "hue": 0, "saturation": 60, "luminance": -30 },
+        });
+        let g2 = build(adj2);
+        assert!((g2.hsl[5].saturation - 0.6).abs() < 1e-4);
+        assert!((g2.hsl[5].luminance + 0.3).abs() < 1e-4);
+        // 其它带不受影响
+        assert_eq!(g2.hsl[0].saturation, 0.0);
+    }
+
+    #[test]
+    fn hsl_gate_off_zeroes_bands() {
+        let mut adj = active_tools(&[("colorMixer", false)]);
+        adj["hsl"] = serde_json::json!({ "reds": { "hue": 100, "saturation": 50, "luminance": 20 } });
+        let g = build(adj);
+        for band in g.hsl.iter() {
+            assert_eq!(band.hue, 0.0);
+            assert_eq!(band.saturation, 0.0);
+            assert_eq!(band.luminance, 0.0);
+        }
+    }
+
+    /* ---------- 分级调色（colorGrading） ---------- */
+
+    #[test]
+    fn color_grading_uniform_contract() {
+        let mut adj = active_tools(&[("colorGrading", true)]);
+        adj["colorGrading"] = serde_json::json!({
+            "shadows":   { "hue": 200.0, "saturation": 100.0, "luminance": -100.0 },
+            "midtones":  { "hue": 40.0,  "saturation": 50.0,  "luminance": 50.0 },
+            "highlights":{ "hue": 45.0,  "saturation": 25.0,  "luminance": 25.0 },
+            "global":    { "hue": 0.0,   "saturation": 10.0,  "luminance": -10.0 },
+            "blending": 50.0,
+            "balance": -100.0,
+        });
+        let g = build(adj);
+        // hue 保持原始角度（shader hsv_to_rgb 输入度数）
+        assert!((g.color_grading_shadows.hue - 200.0).abs() < 1e-4);
+        assert!((g.color_grading_midtones.hue - 40.0).abs() < 1e-4);
+        // sat/lum /500
+        assert!((g.color_grading_shadows.saturation - 0.2).abs() < 1e-4);
+        assert!((g.color_grading_shadows.luminance + 0.2).abs() < 1e-4);
+        assert!((g.color_grading_highlights.saturation - 0.05).abs() < 1e-4);
+        assert!((g.color_grading_global.saturation - 0.02).abs() < 1e-4);
+        // blending /100，balance /200
+        assert!((g.color_grading_blending - 0.5).abs() < 1e-4);
+        assert!((g.color_grading_balance + 0.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn color_grading_gate_off_uses_neutral_defaults() {
+        let mut adj = active_tools(&[("colorGrading", false)]);
+        adj["colorGrading"] = serde_json::json!({
+            "shadows": { "hue": 200.0, "saturation": 100.0, "luminance": -100.0 },
+            "blending": 90.0,
+            "balance": -100.0,
+        });
+        let g = build(adj);
+        assert_eq!(g.color_grading_shadows.saturation, 0.0);
+        assert_eq!(g.color_grading_shadows.luminance, 0.0);
+        // blending 缺省回 0.5（中性），balance 回 0
+        assert!((g.color_grading_blending - 0.5).abs() < 1e-4);
+        assert_eq!(g.color_grading_balance, 0.0);
+    }
+
+    /* ---------- 相机校准（colorCalibration） ---------- */
+
+    #[test]
+    fn calibration_uniform_contract() {
+        let mut adj = active_tools(&[("colorCalibration", true)]);
+        adj["colorCalibration"] = serde_json::json!({
+            "redHue": 100.0, "redSaturation": 120.0,
+            "greenHue": -100.0, "greenSaturation": -60.0,
+            "blueHue": 50.0, "blueSaturation": 30.0,
+            "shadowsTint": -100.0,
+        });
+        let g = build(adj);
+        let cal = g.color_calibration;
+        // hue /400 → ±0.25；sat /120
+        assert!((cal.red_hue - 0.25).abs() < 1e-4, "red_hue={}", cal.red_hue);
+        assert!((cal.red_saturation - 1.0).abs() < 1e-4);
+        assert!((cal.green_hue + 0.25).abs() < 1e-4);
+        assert!((cal.green_saturation + 0.5).abs() < 1e-4);
+        assert!((cal.blue_hue - 0.125).abs() < 1e-4);
+        assert!((cal.blue_saturation - 0.25).abs() < 1e-4);
+        assert!((cal.shadows_tint + 0.25).abs() < 1e-4);
+    }
+
+    #[test]
+    fn calibration_gate_off_zeroes() {
+        let mut adj = active_tools(&[("colorCalibration", false)]);
+        adj["colorCalibration"] = serde_json::json!({ "redHue": 100.0, "shadowsTint": -100.0 });
+        let g = build(adj);
+        assert_eq!(g.color_calibration.red_hue, 0.0);
+        assert_eq!(g.color_calibration.shadows_tint, 0.0);
+    }
+
+    /* ---------- 白平衡（temperature/tint → log gains） ---------- */
+
+    #[test]
+    fn white_balance_warm_shift_direction() {
+        let base = WhiteBalance { temperature: 5500.0, tint: 0.0 };
+        // 滑杆 +（更暖）：mired 增大 → 色温下降 → L(红绿) 增益相对 S(蓝) 上升
+        let warm = crate::white_balance::adaptation_log_gains(base, base.shifted(50.0, 0.0));
+        assert!(warm[0] > warm[2], "暖色应提升 L 相对 S：{:?}", warm);
+        assert!(warm.iter().all(|g| g.is_finite()));
+        // 滑杆 -（更冷）：方向相反
+        let cool = crate::white_balance::adaptation_log_gains(base, base.shifted(-50.0, 0.0));
+        assert!(cool[2] > cool[0], "冷色应提升 S 相对 L：{:?}", cool);
+        // tint +（品红）：M(绿) 通道增益下降
+        let magenta = crate::white_balance::adaptation_log_gains(base, base.shifted(0.0, 50.0));
+        let green_up = crate::white_balance::adaptation_log_gains(base, base.shifted(0.0, -50.0));
+        assert!(
+            magenta[1] < green_up[1],
+            "tint 应控制 M(绿) 通道：{:?} vs {:?}",
+            magenta,
+            green_up
+        );
+        // 零偏移 = 恒等
+        let same = crate::white_balance::adaptation_log_gains(base, base.shifted(0.0, 0.0));
+        assert!(same.iter().all(|g| g.abs() < 1e-6));
+    }
+
+    /* ---------- 曲线（curves） ---------- */
+
+    #[test]
+    fn curve_points_and_counts_flow_to_uniforms() {
+        let mut adj = active_tools(&[("curves", true)]);
+        adj["curves"] = serde_json::json!({
+            "luma": [ { "x": 0.0, "y": 16.0 }, { "x": 128.0, "y": 140.0 }, { "x": 255.0, "y": 244.0 } ],
+            "red": [ { "x": 0.0, "y": 0.0 }, { "x": 255.0, "y": 255.0 } ],
+        });
+        let g = build(adj);
+        assert_eq!(g.luma_curve_count, 3);
+        assert_eq!(g.red_curve_count, 2);
+        // 未设置的通道兜底恒等两点曲线（(0,0)-(255,255)），渲染无效果
+        assert_eq!(g.green_curve_count, 2);
+        assert!((g.green_curve[0].x - 0.0).abs() < 1e-4);
+        assert!((g.green_curve[1].y - 255.0).abs() < 1e-4);
+        assert!((g.luma_curve[1].x - 128.0).abs() < 1e-4);
+        assert!((g.luma_curve[1].y - 140.0).abs() < 1e-4);
+        // 未激活 → counts 全 0（shader 屏蔽）
+        let g2 = build(active_tools(&[("curves", false)]));
+        assert_eq!(g2.luma_curve_count, 0);
+    }
+
+    /* ---------- 极值安全：全调色键 ±100 不产生 NaN/Inf ---------- */
+
+    #[test]
+    fn extreme_values_produce_finite_uniforms() {
+        let mut adj = active_tools(&[
+            ("basic", true),
+            ("colorPresence", true),
+            ("colorMixer", true),
+            ("colorGrading", true),
+            ("colorCalibration", true),
+            ("curves", true),
+            ("whiteBalance", true),
+        ]);
+        let max_hsl = serde_json::json!({ "hue": 100, "saturation": 100, "luminance": 100 });
+        adj["exposure"] = serde_json::json!(5.0);
+        adj["brightness"] = serde_json::json!(100.0);
+        adj["contrast"] = serde_json::json!(100.0);
+        adj["highlights"] = serde_json::json!(100.0);
+        adj["shadows"] = serde_json::json!(100.0);
+        adj["whites"] = serde_json::json!(100.0);
+        adj["blacks"] = serde_json::json!(100.0);
+        adj["saturation"] = serde_json::json!(-100.0);
+        adj["vibrance"] = serde_json::json!(100.0);
+        adj["temperature"] = serde_json::json!(100.0);
+        adj["tint"] = serde_json::json!(100.0);
+        adj["hsl"] = serde_json::json!({
+            "reds": max_hsl, "oranges": max_hsl, "yellows": max_hsl, "greens": max_hsl,
+            "aquas": max_hsl, "blues": max_hsl, "purples": max_hsl, "magentas": max_hsl,
+        });
+        adj["colorGrading"] = serde_json::json!({
+            "shadows": { "hue": 360.0, "saturation": 100.0, "luminance": 100.0 },
+            "midtones": { "hue": 0.0, "saturation": 100.0, "luminance": -100.0 },
+            "highlights": { "hue": 180.0, "saturation": 100.0, "luminance": 100.0 },
+            "global": { "hue": 90.0, "saturation": 100.0, "luminance": 100.0 },
+            "blending": 100.0, "balance": 100.0,
+        });
+        adj["colorCalibration"] = serde_json::json!({
+            "redHue": 100.0, "redSaturation": 100.0, "greenHue": -100.0,
+            "greenSaturation": 100.0, "blueHue": 100.0, "blueSaturation": -100.0,
+            "shadowsTint": 100.0,
+        });
+        let g = build(adj);
+        let mut all: Vec<f32> = vec![
+            g.exposure, g.brightness, g.contrast, g.highlights, g.shadows, g.whites, g.blacks,
+            g.saturation, g.vibrance, g.color_grading_blending, g.color_grading_balance,
+        ];
+        for b in g.hsl.iter() {
+            all.extend([b.hue, b.saturation, b.luminance]);
+        }
+        for cg in [
+            &g.color_grading_shadows,
+            &g.color_grading_midtones,
+            &g.color_grading_highlights,
+            &g.color_grading_global,
+        ] {
+            all.extend([cg.hue, cg.saturation, cg.luminance]);
+        }
+        let cal = &g.color_calibration;
+        all.extend([
+            cal.red_hue, cal.red_saturation, cal.green_hue, cal.green_saturation, cal.blue_hue,
+            cal.blue_saturation, cal.shadows_tint,
+        ]);
+        for v in all {
+            assert!(v.is_finite(), "极值参数产生非有限 uniform");
+        }
+    }
+}
