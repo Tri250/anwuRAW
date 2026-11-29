@@ -247,7 +247,10 @@ export default function CrystalAiToolsPanel() {
     } finally {
       setBusy(null);
     }
-  }, [busy, intensity, setAdjustments, t]);
+    /* 自检修复（AI-双强度）：toneStrength/colorStrength 必须进依赖数组——
+     * 缺失时 useCallback 闭包捕获首次渲染值，拖动明暗/色彩双强度滑杆后
+     * 点击增强仍发送旧强度（滑杆调节无效）。 */
+  }, [busy, intensity, toneStrength, colorStrength, setAdjustments, t]);
 
   const runAuto = useCallback(async () => {
     if (busy) return;
