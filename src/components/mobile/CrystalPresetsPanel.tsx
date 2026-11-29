@@ -1377,7 +1377,9 @@ export default function CrystalPresetsPanel({ mode }: { mode: PanelMode }) {
           {/* OC-6: 已应用预设状态条（卡位滚出视口时仍可见当前预设与强度） */}
           <div className="cx-applied-bar" role="status">
             <Check size={12} />
-            {t('crystal.presets.appliedBar', { name: activeSource.name })} · {activeState.intensity}%
+            {/* 长预设名截断省略，强度段保持可见（.cx-applied-text/strength） */}
+            <span className="cx-applied-text">{t('crystal.presets.appliedBar', { name: activeSource.name })}</span>
+            <span className="cx-applied-strength">· {activeState.intensity}%</span>
           </div>
           <CxSliderRow
             label={t('crystal.presets.intensity')}

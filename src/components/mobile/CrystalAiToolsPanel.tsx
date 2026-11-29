@@ -1201,7 +1201,7 @@ export default function CrystalAiToolsPanel() {
           <div className="cx-busy-overlay" role="status" style={{ flexDirection: 'column', gap: 10 }}>
             <Loader2 size={22} className="animate-spin" style={{ color: 'var(--cx-accent)' }} />
             {aiDownloadStatus && (
-              <span className="text-[11px] px-3 text-center" style={{ color: 'var(--cx-muted)' }}>
+              <span className="text-[11px] px-3 text-center max-w-[88%] break-words" style={{ color: 'var(--cx-muted)' }}>
                 {t('crystal.ai.modelDownloading')} · {aiDownloadStatus}
               </span>
             )}

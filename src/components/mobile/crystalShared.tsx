@@ -568,8 +568,9 @@ export function CxSliderRow({
   const changed = Math.abs(value - defaultValue) > 1e-9;
   return (
     <div className="crystal-slider-row" data-dirty={changed ? '1' : '0'}>
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-[12.5px] font-medium" style={{ color: 'var(--cx-muted)' }}>
+      <div className="flex items-center justify-between gap-2 mb-1">
+        {/* 防溢出：超长 label 收缩截断，数值徽章保持完整可见（小屏/多语种兜底） */}
+        <span className="text-[12.5px] font-medium flex-1 min-w-0 truncate" style={{ color: 'var(--cx-muted)' }}>
           {label}
         </span>
         <span

@@ -772,6 +772,10 @@ html.android body > .global-tooltip {
   font-size: 12px;
   font-weight: 600;
   padding: 0 6px;
+  /* 自检修复（排版-溢出）：三键同行等分，长文案（英文/改名后的长标签）单行截断 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cx-preset-act:disabled {
   opacity: 0.4;
@@ -961,6 +965,13 @@ html.android body > .global-tooltip {
   border-top: 1px solid var(--cx-border);
 }
 .cx-hsl-title {
+  /* 自检修复（排版-溢出）：与取色按钮同行 justify-between——
+   * 英文 locale（"Color Mixer" + "Tap preview to sample"）下标题可被挤压，允许收缩截断 */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -1090,6 +1101,11 @@ html.android body > .global-tooltip {
   margin-bottom: 8px;
 }
 .cx-lut-title {
+  /* 自检修复（排版-溢出）：与导入按钮同行，允许标题收缩截断（同 .cx-hsl-title） */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -1399,12 +1415,16 @@ html.android body > .global-tooltip {
   justify-content: center;
   gap: 5px;
   height: 72px;
+  padding: 0 3px;
   border-radius: 14px;
   background: var(--cx-card2);
   border: 1px solid var(--cx-border);
   color: var(--cx-ink);
   font-size: 10.5px;
   font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: break-word;
   transition: transform 0.1s;
 }
 .cx-tile:active {
@@ -1703,6 +1723,21 @@ html.android body > .global-tooltip {
 }
 
 /* 开关（青绿） */
+/* 自检修复（排版-规格）：CxSwitch 的 label/hint 复用 .cx-frame-label/.cx-frame-hint，
+ * 此前仅有 .cx-frame-switch-row（水印导出页）作用域规则——特效面板内的
+ * 开关文案（重打光阴影保留/镜头模糊等）落到浏览器默认字号且无色阶。
+ * 补基础规格：水印行作用域规则与之同值，视觉不变。 */
+.cx-frame-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cx-ink);
+  text-align: left;
+}
+.cx-frame-hint {
+  font-size: 11px;
+  color: var(--cx-faint);
+  margin-top: 2px;
+}
 .cx-switch {
   position: relative;
   width: 46px;
@@ -1855,6 +1890,7 @@ html.android body > .global-tooltip {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   padding: 6px 10px;
   margin-top: 8px;
   border-radius: 10px;
@@ -1863,6 +1899,19 @@ html.android body > .global-tooltip {
   color: var(--cx-gold);
   font-size: 11.5px;
   font-weight: 600;
+}
+/* 自检修复（排版-溢出）：用户导入的预设名可能极长（lrtemplate/xmp 文件名），
+ * 名称段截断省略，强度段保持可见。 */
+.cx-applied-bar .cx-applied-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cx-applied-bar .cx-applied-strength {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 /* C-2（v2.1.22 审计）：对比视图缩放。
