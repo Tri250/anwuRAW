@@ -953,6 +953,24 @@ html.android body > .global-tooltip {
   background: color-mix(in srgb, var(--cx-accent) 24%, transparent);
   color: var(--cx-accent);
 }
+/* v2.1.27 特效-蒙版局部化：容器 chip 溢出保护（导入数据可能带长名）+ 活动圆点 */
+.cx-tone-tab {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cx-fx-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cx-accent);
+  flex-shrink: 0;
+}
 
 /* v2.1.13: HSL 色彩混合（8 色带 + 色相/饱和度/明度） */
 .cx-hsl {

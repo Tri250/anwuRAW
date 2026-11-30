@@ -77,7 +77,8 @@ interface ModelInventory {
   totalCount: number;
 }
 
-/** 面板相关模型角色：四项识别能力 + AI 降噪所需资产（在「AI 模型」分区展示） */
+/** 面板相关模型角色：五项模型能力（四项识别 + 重打光法线，特效面板
+ * Spatial AI 与本面板共用 Depth/normal 组）+ AI 降噪所需资产（在「AI 模型」分区展示） */
 const PANEL_MODEL_ROLES = [
   'efficientsam_encoder',
   'efficientsam_decoder',
@@ -87,6 +88,7 @@ const PANEL_MODEL_ROLES = [
   'efficientsam_text_encoder',
   'clip_tokenizer',
   'depth',
+  'normal',
   'denoise',
 ] as const;
 
@@ -1410,8 +1412,8 @@ export default function CrystalAiToolsPanel() {
           {/* AI 模型分区（v2.1.27 修复）：模型依赖从「不可控的外部依赖」升级为
            * 面板内一阶能力——清单可见（已就位/未下载 + 体积）、可预下载
            * （ensure_ai_models 缺哪个下哪个）、进度可追踪（与生成链路共用
-           * ai-model-download-* 事件源）。天空/主体/文本/景深/降噪所需资产
-           * 全部就位后分区收起为状态行，不占版面。 */}
+           * ai-model-download-* 事件源）。天空/主体/文本/景深/重打光/降噪所需
+           * 资产全部就位后分区收起为状态行，不占版面。 */}
           <CxSubSection labelKey="crystal.ai.models.title">
             {panelModels.length > 0 ? (
               <>

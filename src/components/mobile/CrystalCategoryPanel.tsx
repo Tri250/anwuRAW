@@ -2548,7 +2548,7 @@ function FxPanel() {
   const selectedPath = useEditorStore((s) => s.selectedImage?.path);
   const isImageReady = useEditorStore((s) => s.selectedImage?.isReady ?? false);
   const { applyPatch } = useCrystalAdjust();
-  const { handleLutSelect } = useEditorActions();
+  const { handleLutSelect, setAdjustments } = useEditorActions();
   const [lutEntries, setLutEntries] = useState<LutEntry[]>([]);
   const [masterEntries, setMasterEntries] = useState<LutEntry[]>([]);
   const [lutPreviews, setLutPreviews] = useState<Record<string, string | null>>({});
@@ -2872,6 +2872,44 @@ function FxPanel() {
 
   const vignetteOn = Number(adjustments.vignetteAmount ?? 0) !== 0;
   const grainOn = Number(adjustments.grainAmount ?? 0) > 0;
+
+  /* ---------------- 蒙版局部化特效（v2.1.27 补齐 Android 闭环） ----------------
+   * 桌面在选中蒙版后经 Effects 创意组滑杆写容器级 glow/halation/flare；
+   * 移动端此前无逐蒙版特效 UI。此处列出当前图的全部蒙版容器（AI 蒙版为主，
+   * 与 AI 工具面板同源），选中后以同参数滑杆写入容器 adjustments——
+   * 后端 get_mask_adjustments_from_json 的 creative 组原生读取这三键
+   * （image_processing.rs L3169-L3171），WGSL 按蒙版影响度局部合成。 */
+  const maskContainers = useMemo(() => adjustments.masks ?? [], [adjustments.masks]);
+  const [activeMaskFxId, setActiveMaskFxId] = useState<string | null>(null);
+  const activeMaskFx = maskContainers.find((c) => String(c.id) === activeMaskFxId) ?? null;
+  const maskFxDot = (c: (typeof maskContainers)[number]) =>
+    Number(c.adjustments.glowAmount ?? 0) > 0 ||
+    Number(c.adjustments.halationAmount ?? 0) > 0 ||
+    Number(c.adjustments.flareAmount ?? 0) > 0;
+
+  const updateMaskFx = (containerId: string, patch: Record<string, number>) => {
+    setAdjustments((prev) => ({
+      ...prev,
+      masks: (prev.masks || []).map((c) =>
+        String(c.id) === containerId
+          ? {
+              ...c,
+              adjustments: {
+                ...c.adjustments,
+                ...patch,
+                /* 写值即激活创意组：后端 is_tool_active 默认 true，这里显式声明
+                 * 防容器自带 activeTools.creative=false 的旧数据静默失效 */
+                activeTools: setToolActive(c.adjustments.activeTools ?? {}, 'creative', true),
+              },
+            }
+          : c,
+      ),
+    }));
+  };
+
+  const clearMaskFx = (containerId: string) => {
+    updateMaskFx(containerId, { glowAmount: 0, halationAmount: 0, flareAmount: 0 });
+  };
 
   return (
     <PanelShell titleKey="crystal.categories.fx" icon={Contrast}>
@@ -3557,6 +3595,73 @@ function FxPanel() {
           defaultValue={0}
           onChange={(v) => applyPatch({ dehaze: v })}
         />
+      </CxSubSection>
+
+      {/* 蒙版局部化特效：容器 chip 行 + 逐容器 glow/halation/flare（与桌面
+          Effects 创意组同一数据位与参数域，经蒙版影响度局部合成） */}
+      <CxSubSection labelKey="crystal.fx.maskFx">
+        {maskContainers.length === 0 ? (
+          <div className="cx-fx-hint">{t('crystal.fx.maskFxEmpty')}</div>
+        ) : (
+          <>
+            <div className="cx-tone-tabs mb-2" role="tablist" aria-label={t('crystal.fx.maskFx')}>
+              {maskContainers.map((c) => (
+                <button
+                  key={String(c.id)}
+                  role="tab"
+                  aria-selected={String(c.id) === activeMaskFxId}
+                  className={`cx-tone-tab${String(c.id) === activeMaskFxId ? ' active' : ''}`}
+                  onClick={() => {
+                    haptic(6);
+                    setActiveMaskFxId(String(c.id) === activeMaskFxId ? null : String(c.id));
+                  }}
+                >
+                  {maskFxDot(c) && <span className="cx-fx-dot" aria-hidden="true" />}
+                  {c.name}
+                </button>
+              ))}
+            </div>
+            {activeMaskFx ? (
+              <>
+                <CxSliderRow
+                  label={t('crystal.fx.glow')}
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Number(activeMaskFx.adjustments.glowAmount ?? 0)}
+                  defaultValue={0}
+                  onChange={(v) => updateMaskFx(String(activeMaskFx.id), { glowAmount: v })}
+                />
+                <CxSliderRow
+                  label={t('crystal.fx.halation')}
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Number(activeMaskFx.adjustments.halationAmount ?? 0)}
+                  defaultValue={0}
+                  onChange={(v) => updateMaskFx(String(activeMaskFx.id), { halationAmount: v })}
+                />
+                <CxSliderRow
+                  label={t('crystal.fx.flare')}
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Number(activeMaskFx.adjustments.flareAmount ?? 0)}
+                  defaultValue={0}
+                  onChange={(v) => updateMaskFx(String(activeMaskFx.id), { flareAmount: v })}
+                />
+                {maskFxDot(activeMaskFx) && (
+                  <button className="cx-mask-remove" onClick={() => clearMaskFx(String(activeMaskFx.id))}>
+                    <X size={11} />
+                    {t('crystal.fx.maskFxClear')}
+                  </button>
+                )}
+              </>
+            ) : (
+              <div className="cx-fx-hint">{t('crystal.fx.maskFxPick')}</div>
+            )}
+          </>
+        )}
       </CxSubSection>
 
       {/* LUT 长按动作面板：应用 / 移除（用户 LUT 走确认删除，内置走保护提示） */}

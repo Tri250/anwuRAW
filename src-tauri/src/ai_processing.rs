@@ -4169,9 +4169,12 @@ pub async fn delete_ai_model(
     Ok(())
 }
 
-/// AI 工具面板（Android）「预下载模型」：按面板四项模型能力逐组确保资产就位
+/// AI 工具面板（Android）「预下载模型」：按面板五项模型能力逐组确保资产就位
 /// （天空=ESAM3 sky 组 / 主体=BiRefNet（按 GPU 自动选 fp16/fp32）/
-/// 文本=ESAM3 text 组 + CLIP tokenizer / 景深=Depth Anything）。
+/// 文本=ESAM3 text 组 + CLIP tokenizer / 景深=Depth Anything /
+/// 重打光=normal-v1 法线模型）。特效面板的镜头模糊/雾化与景深蒙版共用
+/// Depth 组，重打光此前不在任何移动端预下载清单——首次使用需现场等待
+/// 下载，现纳入本命令闭环。
 /// 复用 `get_or_init_ai_models` 下载链路——缺哪个下哪个，已就位的组立即跳过；
 /// 下载进度经既有 `ai-model-download-start/progress/finish` 事件推送
 /// （前端 busy 蒙层与「AI 模型」分区共用同一进度源）。任一组失败即中止并上报。
@@ -4190,6 +4193,9 @@ pub async fn ensure_ai_models(
             .await
             .map_err(|error| error.to_string())?;
     }
+    get_or_init_normal_model(&app_handle, &state.ai_state, &state.ai_init_lock)
+        .await
+        .map_err(|error| error.to_string())?;
     Ok(())
 }
 
