@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import type { ParseKeys } from 'i18next';
 import {
   Aperture,
+  Check,
   Circle,
   Contrast,
   CopyPlus,
@@ -70,6 +72,8 @@ import {
 } from './crystalShared';
 import { matchHslChannel } from '../../hooks/useTargetedAdjustment';
 import { Mask } from '../panel/right/Masks';
+import ConfirmModal from '../modals/ConfirmModal';
+import { pushExitLayer, removeExitLayer } from '../../utils/androidBackRegistry';
 import type { CrystalCategory } from './CrystalMobileApp';
 import CrystalPresetsPanel from './CrystalPresetsPanel';
 import CrystalAiToolsPanel from './CrystalAiToolsPanel';
@@ -2240,6 +2244,85 @@ function FxPanel() {
     });
   };
 
+  /* LUT 长按动作面板（v2.1.27 补齐 Android 删除闭环）：与预设/滤镜面板同交互——
+   * 450ms 长按弹 sheet（应用 / 移除），横滑视为滚动取消；长按派生的 click 吞掉防误应用。
+   * 仅用户导入 LUT 可删（isBuiltIn 前端守卫 + 后端 remove_lut 内置保护/目录守卫双保险），
+   * 内置（胶片/大师）删除行给出保护提示（release-checklist §8「内置 LUT 删除保护提示」）。 */
+  const [lutSheet, setLutSheet] = useState<LutEntry | null>(null);
+  const [lutDeleteTarget, setLutDeleteTarget] = useState<LutEntry | null>(null);
+  const lutPressTimer = useRef<number | null>(null);
+  const lutPressStart = useRef<{ x: number; y: number } | null>(null);
+  const lutLongPressFired = useRef(false);
+
+  const clearLutPress = useCallback(() => {
+    if (lutPressTimer.current !== null) {
+      window.clearTimeout(lutPressTimer.current);
+      lutPressTimer.current = null;
+    }
+    lutPressStart.current = null;
+  }, []);
+
+  const startLutPress = useCallback((entry: LutEntry, e: React.PointerEvent) => {
+    lutLongPressFired.current = false;
+    clearLutPress();
+    lutPressStart.current = { x: e.clientX, y: e.clientY };
+    lutPressTimer.current = window.setTimeout(() => {
+      lutPressTimer.current = null;
+      lutLongPressFired.current = true;
+      setLutSheet(entry);
+    }, 450);
+  }, [clearLutPress]);
+
+  const moveLutPress = useCallback((e: React.PointerEvent) => {
+    const start = lutPressStart.current;
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) clearLutPress();
+  }, [clearLutPress]);
+
+  useEffect(
+    () => () => {
+      if (lutPressTimer.current !== null) window.clearTimeout(lutPressTimer.current);
+    },
+    [],
+  );
+
+  /* 缩略块点击 = 应用/清除；长按弹出的动作面板会派生 click，此处吞掉避免误应用 */
+  const handleLutThumbActivate = (entry: LutEntry) => {
+    if (lutLongPressFired.current) {
+      lutLongPressFired.current = false;
+      return;
+    }
+    haptic(6);
+    if (entry.path === adjustments.lutPath) clearLut();
+    else void handleLutSelect(entry.path, entry.isSceneReferred);
+  };
+
+  /* 删除用户 LUT：remove_lut 返回导入后全库列表（与导入同刷新链路）；
+   * 激活中的 LUT 一并清除；预览缓存整体失效，由 effect 按新集合重建。 */
+  const handleLutRemove = async (entry: LutEntry) => {
+    try {
+      const list = await invoke<LutEntry[]>('remove_lut', { path: entry.path });
+      lutCache.current.clear();
+      setLutEntries(list);
+      setLutPreviews({});
+      if (useEditorStore.getState().adjustments.lutPath === entry.path) clearLut();
+      toast.success(t('crystal.fx.lutDeleted', { name: entry.name }));
+    } catch (e) {
+      console.error('Failed to remove LUT:', e);
+      toast.error(t('crystal.fx.lutDeleteFailed'));
+    }
+  };
+
+  /* Android 返回键：动作面板/删除确认打开时先关闭浮层 */
+  useEffect(() => {
+    if (!lutSheet && !lutDeleteTarget) return;
+    const handler = () => {
+      setLutSheet(null);
+      setLutDeleteTarget(null);
+    };
+    pushExitLayer(handler);
+    return () => removeExitLayer(handler);
+  }, [lutSheet, lutDeleteTarget]);
+
   /* ---------------- Spatial AI 三件套（与桌面 Effects 同链路） ----------------
    * 镜头模糊/雾化共用 generate_full_image_depth_map，重打光走 generate_relight_normal_map；
    * 生成失败按桌面语义回退开关，避免半开启状态；模型下载进度复用全局下载状态。 */
@@ -2358,10 +2441,15 @@ function FxPanel() {
             <button
               key={entry.path}
               className={`cx-lut-thumb${adjustments.lutPath === entry.path ? ' active' : ''}`}
-              onClick={() => {
-                haptic(6);
-                if (entry.path === adjustments.lutPath) clearLut();
-                else void handleLutSelect(entry.path, entry.isSceneReferred);
+              onClick={() => handleLutThumbActivate(entry)}
+              onPointerDown={(e) => startLutPress(entry, e)}
+              onPointerMove={moveLutPress}
+              onPointerUp={clearLutPress}
+              onPointerCancel={clearLutPress}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                clearLutPress();
+                setLutSheet(entry);
               }}
             >
               <span className="cx-lut-img">
@@ -2420,10 +2508,15 @@ function FxPanel() {
               <button
                 key={entry.path}
                 className={`cx-lut-thumb${adjustments.lutPath === entry.path ? ' active' : ''}`}
-                onClick={() => {
-                  haptic(6);
-                  if (entry.path === adjustments.lutPath) clearLut();
-                  else void handleLutSelect(entry.path, entry.isSceneReferred);
+                onClick={() => handleLutThumbActivate(entry)}
+                onPointerDown={(e) => startLutPress(entry, e)}
+                onPointerMove={moveLutPress}
+                onPointerUp={clearLutPress}
+                onPointerCancel={clearLutPress}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  clearLutPress();
+                  setLutSheet(entry);
                 }}
               >
                 <span className="cx-lut-img">
@@ -3011,6 +3104,56 @@ function FxPanel() {
           onChange={(v) => applyPatch({ dehaze: v })}
         />
       </CxSubSection>
+
+      {/* LUT 长按动作面板：应用 / 移除（用户 LUT 走确认删除，内置走保护提示） */}
+      {lutSheet &&
+        createPortal(
+          <div className="cx-sheet-backdrop" onClick={() => setLutSheet(null)}>
+            <div className="cx-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="cx-sheet-title">{lutSheet.name}</div>
+              <button
+                className="cx-sheet-row"
+                style={lutSheet.path === adjustments.lutPath ? { color: 'var(--cx-accent)' } : undefined}
+                onClick={() => {
+                  if (lutSheet.path === adjustments.lutPath) clearLut();
+                  else void handleLutSelect(lutSheet.path, lutSheet.isSceneReferred);
+                  setLutSheet(null);
+                }}
+              >
+                <Check size={15} />
+                {t('crystal.presets.menuApply')}
+              </button>
+              <button
+                className="cx-sheet-row cx-danger"
+                onClick={() => {
+                  haptic(6);
+                  const entry = lutSheet;
+                  setLutSheet(null);
+                  if (entry.isBuiltIn) toast.info(t('crystal.fx.lutProtected'));
+                  else setLutDeleteTarget(entry);
+                }}
+              >
+                <Trash2 size={15} />
+                {t('ui.lut.removeLut')}
+              </button>
+              <button className="cx-sheet-row cx-sheet-cancel" onClick={() => setLutSheet(null)}>
+                {t('modals.confirm.cancel')}
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      <ConfirmModal
+        isOpen={lutDeleteTarget !== null}
+        title={t('crystal.fx.lutDeleteTitle')}
+        message={t('crystal.fx.lutDeleteMessage', { name: lutDeleteTarget?.name ?? '' })}
+        confirmVariant="danger"
+        onClose={() => setLutDeleteTarget(null)}
+        onConfirm={() => {
+          if (lutDeleteTarget) void handleLutRemove(lutDeleteTarget);
+        }}
+      />
     </PanelShell>
   );
 }
