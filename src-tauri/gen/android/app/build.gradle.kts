@@ -17,7 +17,11 @@ android {
     compileSdk = 36
     namespace = "io.github.CyberTimon.RapidRAW"
     defaultConfig {
-        manifestPlaceholders["usesCleartextTraffic"] = "false"
+        // 自检修复（稳定性/兼容性）：release 包同样需要明文 HTTP —— PTP/IP 无线
+        // 相机导入与自托管 Immich 服务器均为明文协议，目标地址由用户任意指定，
+        // 无法用 networkSecurityConfig 按域名白名单收敛；debug 已为 true，
+        // release 若保持 false 则正式包两条导入链路全部连接失败。
+        manifestPlaceholders["usesCleartextTraffic"] = "true"
         applicationId = "io.github.CyberTimon.RapidRAW"
         // The export path writes through MediaStore.Downloads and uses the
         // relative_path / is_pending columns, all of which only exist from
