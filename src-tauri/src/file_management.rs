@@ -4070,12 +4070,28 @@ pub async fn import_files(
                 #[cfg(target_os = "android")]
                 if is_android_content_uri(source_path_str) {
                     let resolved_name = resolve_android_content_uri_name(source_path_str)?;
-                    let source_bytes = read_android_content_uri(source_path_str)?;
                     let source_name_path = Path::new(&resolved_name);
-                    let file_date = exif_processing::get_creation_date_from_bytes(
-                        &resolved_name,
-                        &source_bytes,
+
+                    // 流式落盘到临时文件（SAF InputStream 分块写入），避免大 RAW
+                    // 全内存峰值；随后从本地文件提取拍摄日期（与桌面分支同链路）。
+                    let tmp_filename = format!(
+                        ".crystal_import_tmp_{}_{}",
+                        i,
+                        source_name_path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
                     );
+                    let tmp_path = PathBuf::from(&destination_folder).join(tmp_filename);
+                    if let Err(e) = crate::android_integration::read_android_content_uri_to_file(
+                        source_path_str,
+                        &tmp_path,
+                    ) {
+                        let _ = fs::remove_file(&tmp_path);
+                        return Err(e);
+                    }
+
+                    let file_date = exif_processing::get_creation_date_from_path(&tmp_path);
 
                     let mut final_dest_folder = PathBuf::from(&destination_folder);
                     if settings.organize_by_date {
@@ -4106,13 +4122,17 @@ pub async fn import_files(
                     let dest_file_path = final_dest_folder.join(new_filename);
 
                     if dest_file_path.exists() {
+                        let _ = fs::remove_file(&tmp_path);
                         return Err(format!(
                             "File already exists at destination: {}",
                             dest_file_path.display()
                         ));
                     }
 
-                    fs::write(&dest_file_path, source_bytes).map_err(|e| e.to_string())?;
+                    fs::rename(&tmp_path, &dest_file_path).map_err(|e| {
+                        let _ = fs::remove_file(&tmp_path);
+                        e.to_string()
+                    })?;
 
                     if settings.delete_after_import {
                         log::info!(

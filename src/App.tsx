@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { Loader2 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
+import i18n from 'i18next';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCloudStore } from './store/useCloudStore';
@@ -436,6 +437,61 @@ function App() {
       }
     }
   }, [currentFolderPath, handleSelectSubfolder, handleSelectAlbum]);
+
+  // Android 系统分享 /「打开方式」导入：MainActivity 暂存 intent 图片 URI
+  // （\n 分隔），挂载与应用恢复（visibilitychange）时轮询消费 → 按支持格式
+  // 校验（content URI 解析真实文件名）→ 拷入内部图库根 → 刷新图库 + toast。
+  useEffect(() => {
+    if (!isAndroid) return;
+    let disposed = false;
+    const run = async () => {
+      try {
+        const uris = await invoke<string[]>('poll_android_pending_share_uris');
+        if (disposed || !uris.length) return;
+        const { supportedTypes: types } = useSettingsStore.getState();
+        const allowed = new Set(
+          [...(types?.nonRaw || []), ...(types?.raw || [])].map((e: string) => e.toLowerCase()),
+        );
+        const resolved = await Promise.all(
+          uris.map((u) =>
+            invoke<string>('resolve_android_content_uri_name', { uriStr: u }).catch(() => u),
+          ),
+        );
+        const valid = uris.filter((_, i) => {
+          const ext = resolved[i].split('.').pop()?.toLowerCase() || '';
+          return allowed.has(ext);
+        });
+        if (!valid.length) {
+          toast.error(i18n.t('share.noneSupported'));
+          return;
+        }
+        const root = await invoke<string>('get_or_create_internal_library_root');
+        await invoke(Invokes.ImportFiles, {
+          destinationFolder: root,
+          sourcePaths: valid,
+          settings: {
+            filenameTemplate: '{original_filename}',
+            organizeByDate: false,
+            dateFolderFormat: 'YYYY/MM-DD',
+            deleteAfterImport: false,
+          },
+        });
+        toast.success(i18n.t('share.imported', { count: valid.length }));
+        void handleLibraryRefresh();
+      } catch {
+        /* 分享链路失败静默：来源应用通常已离开前台 */
+      }
+    };
+    void run();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void run();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [isAndroid, handleLibraryRefresh]);
 
   const {
     executeDelete,

@@ -2389,6 +2389,10 @@
     },
     "title": "Welcome to RapidRAW"
   },
+  "share": {
+    "imported": "공유 이미지 {{count}}장을 가져왔습니다",
+    "noneSupported": "지원되지 않는 이미지 형식"
+  },
   "ptp": {
     "back": "뒤로",
     "connect": "연결",
@@ -2403,6 +2407,13 @@
     "hostLabel": "카메라 IP 주소",
     "hostPlaceholder": "예: 192.168.1.1",
     "openCamera": "무선 카메라 가져오기",
+    "clearSelection": "선택 해제",
+    "discover": "카메라 검색",
+    "discoverNone": "카메라를 찾지 못했습니다",
+    "discovering": "검색 중…",
+    "downloadSelected": "선택 항목 다운로드({{count}})",
+    "batchDone": "일괄 다운로드 완료({{count}}장)",
+    "selectAll": "모두 선택",
     "refresh": "새로 고침"
   },
   "settings": {

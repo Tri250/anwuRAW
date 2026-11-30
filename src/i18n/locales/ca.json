@@ -2450,6 +2450,10 @@
     },
     "title": "Welcome to RapidRAW"
   },
+  "share": {
+    "imported": "{{count}} imatges compartides importades",
+    "noneSupported": "Format d'imatge no compatible"
+  },
   "ptp": {
     "back": "Enrere",
     "connect": "Connecta",
@@ -2464,6 +2468,13 @@
     "hostLabel": "Adreça IP de la càmera",
     "hostPlaceholder": "p. ex. 192.168.1.1",
     "openCamera": "Importació sense fil de la càmera",
+    "clearSelection": "Neteja la selecció",
+    "discover": "Cerca càmeres",
+    "discoverNone": "No s'ha trobat cap càmera",
+    "discovering": "Cerca…",
+    "downloadSelected": "Baixa la selecció ({{count}})",
+    "batchDone": "Baixada per lots completada ({{count}})",
+    "selectAll": "Selecciona-ho tot",
     "refresh": "Actualitza"
   },
   "settings": {

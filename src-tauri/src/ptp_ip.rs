@@ -15,7 +15,7 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -47,6 +47,7 @@ const OP_GET_DEVICE_INFO: u16 = 0x1001;
 const OP_GET_OBJECT_HANDLES: u16 = 0x1007;
 const OP_GET_OBJECT_INFO: u16 = 0x1008;
 const OP_GET_OBJECT: u16 = 0x1009;
+const OP_GET_THUMB: u16 = 0x4408;
 
 const RC_OK: u16 = 0x2001;
 const PTP_FORMAT_ASSOCIATION: u16 = 0x3001;
@@ -338,6 +339,16 @@ impl PtpSession {
         let parent = args.first().copied().unwrap_or(0);
         parse_object_info(handle, parent, &data)
             .ok_or_else(|| format!("Malformed ObjectInfo for handle 0x{handle:08X}."))
+    }
+
+    /// GetThumb（0x4408）：对象缩略图（通常为 JPEG 字节）。部分相机对 RAW
+    /// 对象返回第二阶段数据或拒绝该操作，失败由前端跳过该条目的缩略图。
+    pub fn get_thumbnail(&mut self, handle: u32) -> Result<Vec<u8>, String> {
+        let (_, _, data) = self.execute(OP_GET_THUMB, 1, &[handle])?;
+        if data.is_empty() {
+            return Err(format!("Empty thumbnail for handle 0x{handle:08X}."));
+        }
+        Ok(data)
     }
 
     /// Downloads the object and writes it to `dest` atomically
@@ -696,6 +707,57 @@ pub fn ptp_ip_list_objects(parent: Option<u32>) -> Result<Vec<PtpObjectSummary>,
     let mut guard = session_slot().lock().unwrap_or_else(|e| e.into_inner());
     let session = guard.as_mut().ok_or("No PTP/IP camera is connected.")?;
     session.list_objects(parent)
+}
+
+#[tauri::command]
+pub fn ptp_ip_get_thumbnail(handle: u32) -> Result<Vec<u8>, String> {
+    let mut guard = session_slot().lock().unwrap_or_else(|e| e.into_inner());
+    let session = guard.as_mut().ok_or("No PTP/IP camera is connected.")?;
+    session.get_thumbnail(handle)
+}
+
+/// SSDP M-SEARCH 发现局域网内响应 UPnP 的 PTP/IP 相机：组播搜索后收集
+/// `timeout_ms` 窗口内的单播响应来源 IP（SSDP 响应回单播，无需组播锁）。
+#[tauri::command]
+pub fn ptp_ip_discover(timeout_ms: Option<u64>) -> Result<Vec<String>, String> {
+    use std::net::UdpSocket;
+
+    let timeout = Duration::from_millis(timeout_ms.unwrap_or(2500).clamp(500, 8000));
+    let socket = UdpSocket::bind(("0.0.0.0", 0))
+        .map_err(|e| format!("Failed to bind UDP socket: {}", e))?;
+    socket
+        .set_read_timeout(Some(Duration::from_millis(400)))
+        .map_err(|e| format!("Failed to set read timeout: {}", e))?;
+
+    let msearch = "M-SEARCH * HTTP/1.1\r\n\
+                   HOST: 239.255.255.250:1900\r\n\
+                   MAN: \"ssdp:discover\"\r\n\
+                   MX: 2\r\n\
+                   ST: urn:schemas-upnp-org:device:MediaServer:1\r\n\r\n";
+    let target = "239.255.255.250:1900";
+    // 两轮发送提高被老固件丢首包的概率。
+    socket
+        .send_to(msearch.as_bytes(), target)
+        .map_err(|e| format!("Failed to send M-SEARCH: {}", e))?;
+    std::thread::sleep(Duration::from_millis(300));
+    let _ = socket.send_to(msearch.as_bytes(), target);
+
+    let mut ips: Vec<String> = Vec::new();
+    let deadline = Instant::now() + timeout;
+    let mut buf = [0u8; 2048];
+    while Instant::now() < deadline {
+        match socket.recv_from(&mut buf) {
+            Ok((_, addr)) => {
+                let ip = addr.ip().to_string();
+                if !ips.contains(&ip) {
+                    ips.push(ip);
+                }
+            }
+            Err(_) => continue, // read timeout tick — keep polling until deadline
+        }
+    }
+    ips.sort();
+    Ok(ips)
 }
 
 #[tauri::command]

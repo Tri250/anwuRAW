@@ -6,12 +6,14 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { pushExitLayer, removeExitLayer } from '../../utils/androidBackRegistry';
 import {
   Camera,
+  CheckCheck,
   ChevronLeft,
   Download,
   Folder,
   ImageIcon,
   Loader2,
   RefreshCw,
+  Search,
   Wifi,
   X,
 } from 'lucide-react';
@@ -76,6 +78,11 @@ export default function PtpImportPage({
   const [folderStack, setFolderStack] = useState<number[]>([]);
   const [downloadingHandle, setDownloadingHandle] = useState<number | null>(null);
   const [progressPct, setProgressPct] = useState<Record<number, number>>({});
+  const [discovering, setDiscovering] = useState(false);
+  const [discoveredIps, setDiscoveredIps] = useState<string[]>([]);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [batch, setBatch] = useState<{ done: number; total: number } | null>(null);
+  const [thumbs, setThumbs] = useState<Record<number, string>>({});
   const mountedRef = useRef(true);
   const osPlatform = useSettingsStore((s) => s.osPlatform);
 
@@ -125,6 +132,64 @@ export default function PtpImportPage({
     [t],
   );
 
+  // SSDP M-SEARCH 自动发现：局域网内响应 UPnP 的相机 IP chips，点选即填入。
+  const handleDiscover = useCallback(async () => {
+    setDiscovering(true);
+    try {
+      const ips = await invoke<string[]>('ptp_ip_discover', { timeoutMs: 2500 });
+      if (!mountedRef.current) return;
+      setDiscoveredIps(ips);
+      if (ips.length === 0) toast.info(t('ptp.discoverNone'));
+    } catch (err) {
+      handleError(err);
+    } finally {
+      if (mountedRef.current) setDiscovering(false);
+    }
+  }, [handleError, t]);
+
+  // GetThumb 缩略图懒加载：串行（后端 session 互斥）逐个取，失败置空串避免
+  // 重复请求；仅对图片类对象、单目录上限 60 个。
+  const loadThumbs = useCallback(async (list: PtpObject[]) => {
+    const targets = list.filter((o) => !o.isFolder && isImageLike(o)).slice(0, 60);
+    for (const o of targets) {
+      if (!mountedRef.current) return;
+      let known: string | undefined;
+      setThumbs((prev) => {
+        known = prev[o.handle];
+        return prev;
+      });
+      if (known !== undefined) continue;
+      try {
+        const bytes = await invoke<number[]>('ptp_ip_get_thumbnail', { handle: o.handle });
+        if (!mountedRef.current) return;
+        const u8 = new Uint8Array(bytes);
+        let bin = '';
+        const CHUNK = 0x8000;
+        for (let i = 0; i < u8.length; i += CHUNK) {
+          bin += String.fromCharCode(...u8.subarray(i, i + CHUNK));
+        }
+        const url = `data:image/jpeg;base64,${btoa(bin)}`;
+        setThumbs((prev) => ({ ...prev, [o.handle]: url }));
+      } catch {
+        if (!mountedRef.current) return;
+        setThumbs((prev) => ({ ...prev, [o.handle]: '' }));
+      }
+    }
+  }, []);
+
+  const toggleSelect = useCallback((handle: number) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(handle)) next.delete(handle);
+      else next.add(handle);
+      return next;
+    });
+  }, []);
+
+  const selectAllImages = useCallback(() => {
+    setSelected(new Set(objects.filter((o) => !o.isFolder && isImageLike(o)).map((o) => o.handle)));
+  }, [objects]);
+
   const handleConnect = useCallback(async () => {
     const target = host.trim();
     if (!target) return;
@@ -137,12 +202,13 @@ export default function PtpImportPage({
       if (!mountedRef.current) return;
       setObjects(roots);
       setFolderStack([]);
+      void loadThumbs(roots);
     } catch (err) {
       handleError(err);
     } finally {
       if (mountedRef.current) setConnecting(false);
     }
-  }, [handleError, host]);
+  }, [handleError, host, loadThumbs]);
 
   const handleDisconnect = useCallback(async () => {
     try {
@@ -153,6 +219,9 @@ export default function PtpImportPage({
     setCamera(null);
     setObjects([]);
     setFolderStack([]);
+    setThumbs({});
+    setSelected(new Set());
+    setDiscoveredIps([]);
   }, []);
 
   const refreshList = useCallback(
@@ -162,6 +231,7 @@ export default function PtpImportPage({
         const list = await invoke<PtpObject[]>('ptp_ip_list_objects', { parent });
         if (!mountedRef.current) return;
         setObjects(list);
+        void loadThumbs(list);
       } catch (err) {
         handleError(err);
         // Session likely dead after a failed listing — reset to the connect screen.
@@ -172,7 +242,7 @@ export default function PtpImportPage({
         if (mountedRef.current) setLoadingList(false);
       }
     },
-    [handleError],
+    [handleError, loadThumbs],
   );
 
   const enterFolder = useCallback(
@@ -230,6 +300,24 @@ export default function PtpImportPage({
     },
     [handleError, onDownloaded, t],
   );
+
+  // 批量下载：串行队列复用单文件 download（后端 session 互斥 + 原子落盘），
+  // 整体进度 done/total；单个失败不中断队列。
+  const downloadSelected = useCallback(async () => {
+    const queue = objects.filter((o) => selected.has(o.handle) && !o.isFolder && isImageLike(o));
+    if (queue.length === 0 || batch) return;
+    setBatch({ done: 0, total: queue.length });
+    let okCount = 0;
+    for (const obj of queue) {
+      const result = await download(obj);
+      if (result) okCount += 1;
+      if (!mountedRef.current) return;
+      setBatch((prev) => (prev ? { ...prev, done: prev.done + 1 } : prev));
+    }
+    if (okCount > 1) toast.success(t('ptp.batchDone', { count: okCount }));
+    setSelected(new Set());
+    setBatch(null);
+  }, [batch, download, objects, selected, t]);
 
   if (!open) return null;
 
@@ -310,6 +398,28 @@ export default function PtpImportPage({
                 {connecting ? t('ptp.connecting') : t('ptp.connect')}
               </button>
             </div>
+            {/* SSDP 自动发现：点选响应 IP 直接填入地址框 */}
+            <button
+              className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-border-color bg-bg-secondary text-xs text-text-secondary disabled:opacity-50"
+              onClick={() => void handleDiscover()}
+              disabled={discovering}
+            >
+              {discovering ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
+              {discovering ? t('ptp.discovering') : t('ptp.discover')}
+            </button>
+            {discoveredIps.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {discoveredIps.map((ip) => (
+                  <button
+                    key={ip}
+                    className="rounded-full border border-accent/60 bg-bg-secondary px-3 py-1 text-xs text-accent"
+                    onClick={() => setHost(ip)}
+                  >
+                    {ip}
+                  </button>
+                ))}
+              </div>
+            )}
             <p className="mt-3 text-xs leading-relaxed text-text-secondary">{t('ptp.help')}</p>
           </div>
         </div>
@@ -317,7 +427,36 @@ export default function PtpImportPage({
 
       {/* Object browser */}
       {camera && (
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex flex-1 min-h-0 flex-col">
+          {/* 批量工具栏：多选 → 串行队列下载 */}
+          <div className="flex shrink-0 items-center gap-2 border-b border-border-color px-3 py-1.5">
+            <button
+              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-text-secondary hover:bg-bg-secondary"
+              onClick={selectAllImages}
+            >
+              <CheckCheck size={14} />
+              {t('ptp.selectAll')}
+            </button>
+            <button
+              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-text-secondary hover:bg-bg-secondary disabled:opacity-50"
+              onClick={() => setSelected(new Set())}
+              disabled={selected.size === 0}
+            >
+              <X size={14} />
+              {t('ptp.clearSelection')}
+            </button>
+            <button
+              className="ml-auto flex items-center gap-1 rounded-lg bg-accent px-3 py-1 text-xs font-medium text-button-text disabled:opacity-50"
+              onClick={() => void downloadSelected()}
+              disabled={selected.size === 0 || batch !== null || downloadingHandle !== null}
+            >
+              {batch ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+              {batch
+                ? `${batch.done}/${batch.total}`
+                : t('ptp.downloadSelected', { count: selected.size })}
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto">
           {objects.length === 0 && !loadingList && (
             <div className="flex h-full items-center justify-center text-sm text-text-secondary">
               {t('ptp.empty')}
@@ -326,13 +465,28 @@ export default function PtpImportPage({
           <ul className="divide-y divide-border-color/60">
             {objects.map((obj) => (
               <li key={obj.handle} className="flex items-center gap-3 px-4 py-2.5">
-                <span className="shrink-0 text-text-secondary">
-                  {obj.isFolder ? (
+                {!obj.isFolder && isImageLike(obj) && (
+                  <button
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                      selected.has(obj.handle) ? 'border-accent bg-accent text-button-text' : 'border-border-color'
+                    }`}
+                    onClick={() => toggleSelect(obj.handle)}
+                    aria-label={obj.name}
+                  >
+                    {selected.has(obj.handle) && <CheckCheck size={12} />}
+                  </button>
+                )}
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-bg-secondary text-text-secondary">
+                  {!obj.isFolder && thumbs[obj.handle] ? (
+                    thumbs[obj.handle] ? (
+                      <img src={thumbs[obj.handle]} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <ImageIcon size={18} className="opacity-40" />
+                    )
+                  ) : obj.isFolder ? (
                     <Folder size={18} />
-                  ) : isImageLike(obj) ? (
-                    <ImageIcon size={18} />
                   ) : (
-                    <ImageIcon size={18} className="opacity-40" />
+                    <ImageIcon size={18} />
                   )}
                 </span>
                 <button
@@ -376,6 +530,7 @@ export default function PtpImportPage({
               </li>
             ))}
           </ul>
+          </div>
         </div>
       )}
     </div>

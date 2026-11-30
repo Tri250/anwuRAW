@@ -442,17 +442,8 @@ export function useFileOperations(
             return;
           }
 
-          if (isAndroid) {
-            const DEFAULT_IMPORT_SETTINGS = {
-              filenameTemplate: '{original_filename}',
-              organizeByDate: false,
-              dateFolderFormat: 'YYYY/MM-DD',
-              deleteAfterImport: false,
-            };
-            await startImportFiles(validFiles, targetPath, DEFAULT_IMPORT_SETTINGS);
-            return;
-          }
-
+          // Android 与桌面统一：导入前弹出设置模态（重命名模板/日期归档/删源
+          // 均为后端全语义支持；模态按钮化交互触屏可用，目标固定内部图库根）。
           setUI({ importSourcePaths: validFiles, importTargetFolder: targetPath, isImportModalOpen: true });
         }
       } catch (err) {

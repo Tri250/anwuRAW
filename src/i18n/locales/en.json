@@ -2460,6 +2460,10 @@
     },
     "title": "Welcome to RapidRAW"
   },
+  "share": {
+    "imported": "Imported {{count}} shared images",
+    "noneSupported": "Unsupported image format"
+  },
   "ptp": {
     "back": "Back",
     "connect": "Connect",
@@ -2474,6 +2478,13 @@
     "hostLabel": "Camera IP address",
     "hostPlaceholder": "e.g. 192.168.1.1",
     "openCamera": "Wireless camera import",
+    "clearSelection": "Clear selection",
+    "discover": "Discover cameras",
+    "discoverNone": "No cameras found",
+    "discovering": "Searching…",
+    "downloadSelected": "Download selected ({{count}})",
+    "batchDone": "Batch download finished ({{count}})",
+    "selectAll": "Select all",
     "refresh": "Refresh"
   },
   "settings": {

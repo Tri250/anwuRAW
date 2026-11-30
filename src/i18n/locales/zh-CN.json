@@ -2448,6 +2448,10 @@
     },
     "title": "欢迎使用 RapidRAW"
   },
+  "share": {
+    "imported": "已导入 {{count}} 张分享图片",
+    "noneSupported": "未受支持的图片格式"
+  },
   "ptp": {
     "back": "返回",
     "connect": "连接",
@@ -2462,6 +2466,13 @@
     "hostLabel": "相机 IP 地址",
     "hostPlaceholder": "例如 192.168.1.1",
     "openCamera": "无线相机导入",
+    "clearSelection": "清除选择",
+    "discover": "发现相机",
+    "discoverNone": "未发现相机",
+    "discovering": "正在搜索…",
+    "downloadSelected": "下载所选（{{count}}）",
+    "batchDone": "批量下载完成（{{count}} 张）",
+    "selectAll": "全选",
     "refresh": "刷新"
   },
   "settings": {

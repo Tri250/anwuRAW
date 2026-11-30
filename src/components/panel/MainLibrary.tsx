@@ -835,6 +835,20 @@ export default function MainLibrary(props: MainLibraryProps) {
           <Camera className="w-6 h-6" />
         </Button>
       )}
+      {/* Android 设置入口：设置面板（含 Immich 服务器/API key、导入相关偏好）
+          经 crystal-scope 主题复用，触屏按钮直达 */}
+      {props.isAndroid && (
+        <Button
+          className="absolute bottom-48 right-8 h-12 w-12 bg-bg-secondary text-text-primary shadow-lg p-0 flex items-center justify-center z-50 border border-border-color/50"
+          onClick={(e) => {
+            e.stopPropagation();
+            setUI({ isSettingsOpen: true });
+          }}
+          data-tooltip={t('settings.title')}
+        >
+          <Settings className="w-6 h-6" />
+        </Button>
+      )}
       {props.isAndroid && (
         <PtpImportPage
           open={isPtpImportOpen}

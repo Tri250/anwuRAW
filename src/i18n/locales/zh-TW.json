@@ -2414,6 +2414,10 @@
     },
     "title": "Welcome to RapidRAW"
   },
+  "share": {
+    "imported": "已匯入 {{count}} 張分享圖片",
+    "noneSupported": "未受支援的圖片格式"
+  },
   "ptp": {
     "back": "返回",
     "connect": "連線",
@@ -2428,6 +2432,13 @@
     "hostLabel": "相機 IP 位址",
     "hostPlaceholder": "例如 192.168.1.1",
     "openCamera": "無線相機匯入",
+    "clearSelection": "清除選擇",
+    "discover": "探索相機",
+    "discoverNone": "未發現相機",
+    "discovering": "正在搜尋…",
+    "downloadSelected": "下載所選（{{count}}）",
+    "batchDone": "批次下載完成（{{count}} 張）",
+    "selectAll": "全選",
     "refresh": "重新整理"
   },
   "settings": {

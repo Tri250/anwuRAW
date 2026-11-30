@@ -2499,6 +2499,10 @@
     },
     "title": "Welcome to RapidRAW"
   },
+  "share": {
+    "imported": "Importováno {{count}} sdílených fotografií",
+    "noneSupported": "Nepodporovaný formát obrázku"
+  },
   "ptp": {
     "back": "Zpět",
     "connect": "Připojit",
@@ -2513,6 +2517,13 @@
     "hostLabel": "IP adresa fotoaparátu",
     "hostPlaceholder": "např. 192.168.1.1",
     "openCamera": "Bezdrátový import z fotoaparátu",
+    "clearSelection": "Zrušit výběr",
+    "discover": "Hledat kamery",
+    "discoverNone": "Žádné kamery nenalezeny",
+    "discovering": "Vyhledávání…",
+    "downloadSelected": "Stáhnout vybrané ({{count}})",
+    "batchDone": "Dávkové stahování dokončeno ({{count}})",
+    "selectAll": "Vybrat vše",
     "refresh": "Obnovit"
   },
   "settings": {

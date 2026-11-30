@@ -2401,6 +2401,10 @@
     },
     "title": "Welcome to RapidRAW"
   },
+  "share": {
+    "imported": "{{count}} gedeelde afbeeldingen geïmporteerd",
+    "noneSupported": "Niet-ondersteund afbeeldingsformaat"
+  },
   "ptp": {
     "back": "Terug",
     "connect": "Verbinden",
@@ -2415,6 +2419,13 @@
     "hostLabel": "IP-adres van camera",
     "hostPlaceholder": "bijv. 192.168.1.1",
     "openCamera": "Draadloze camera-import",
+    "clearSelection": "Selectie wissen",
+    "discover": "Camera's zoeken",
+    "discoverNone": "Geen camera's gevonden",
+    "discovering": "Zoeken…",
+    "downloadSelected": "Selectie downloaden ({{count}})",
+    "batchDone": "Batchdownload voltooid ({{count}})",
+    "selectAll": "Alles selecteren",
     "refresh": "Vernieuwen"
   },
   "settings": {

@@ -2389,6 +2389,10 @@
     },
     "title": "Welcome to RapidRAW"
   },
+  "share": {
+    "imported": "{{count}} 枚の共有画像をインポートしました",
+    "noneSupported": "サポートされていない画像形式"
+  },
   "ptp": {
     "back": "戻る",
     "connect": "接続",
@@ -2403,6 +2407,13 @@
     "hostLabel": "カメラの IP アドレス",
     "hostPlaceholder": "例: 192.168.1.1",
     "openCamera": "無線カメラから読み込む",
+    "clearSelection": "選択を解除",
+    "discover": "カメラを検索",
+    "discoverNone": "カメラが見つかりません",
+    "discovering": "検索中…",
+    "downloadSelected": "選択をダウンロード（{{count}}）",
+    "batchDone": "一括ダウンロード完了（{{count}} 枚）",
+    "selectAll": "すべて選択",
     "refresh": "更新"
   },
   "settings": {

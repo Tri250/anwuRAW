@@ -2499,6 +2499,10 @@
     },
     "title": "Welcome to RapidRAW"
   },
+  "share": {
+    "imported": "Импортировано изображений: {{count}}",
+    "noneSupported": "Неподдерживаемый формат изображения"
+  },
   "ptp": {
     "back": "Назад",
     "connect": "Подключить",
@@ -2513,6 +2517,13 @@
     "hostLabel": "IP-адрес камеры",
     "hostPlaceholder": "напр. 192.168.1.1",
     "openCamera": "Импорт по Wi-Fi с камеры",
+    "clearSelection": "Снять выделение",
+    "discover": "Поиск камер",
+    "discoverNone": "Камеры не найдены",
+    "discovering": "Поиск…",
+    "downloadSelected": "Скачать выбранные ({{count}})",
+    "batchDone": "Пакетная загрузка завершена ({{count}})",
+    "selectAll": "Выбрать все",
     "refresh": "Обновить"
   },
   "settings": {

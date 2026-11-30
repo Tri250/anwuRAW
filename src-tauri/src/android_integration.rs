@@ -390,6 +390,132 @@ pub fn read_android_content_uri(uri_str: &str) -> Result<Vec<u8>, String> {
     result
 }
 
+/// 将 `content://` 源流式写入本地文件（分块循环，避免大 RAW 全内存峰值），
+/// 返回写入字节数。与 read_android_content_uri 同一 SAF 打开链路。
+#[cfg(target_os = "android")]
+pub fn read_android_content_uri_to_file(
+    uri_str: &str,
+    dest_path: &std::path::Path,
+) -> Result<u64, String> {
+    let vm = unsafe { JavaVM::from_raw(android_context().vm().cast()) }
+        .map_err(|e| format!("Failed to access Android JVM: {}", e))?;
+    let mut env = vm
+        .attach_current_thread()
+        .map_err(|e| format!("Failed to attach current thread to Android JVM: {}", e))?;
+
+    let resolver = get_android_content_resolver(&mut env)?;
+    let uri = parse_android_uri(&mut env, uri_str)?;
+    let input_stream = env
+        .call_method(
+            &resolver,
+            "openInputStream",
+            "(Landroid/net/Uri;)Ljava/io/InputStream;",
+            &[(&uri).into()],
+        )
+        .and_then(|value| value.l())
+        .map_err(|e| map_android_jni_error(&mut env, e))?;
+
+    if input_stream.is_null() {
+        return Err(format!(
+            "Failed to open InputStream for Android content URI: {}",
+            uri_str
+        ));
+    }
+
+    let result = stream_jni_input_stream_to_file(&mut env, &input_stream, dest_path);
+
+    close_android_closeable(&mut env, &input_stream);
+    result
+}
+
+#[cfg(target_os = "android")]
+fn stream_jni_input_stream_to_file(
+    env: &mut JNIEnv<'_>,
+    input_stream: &JObject<'_>,
+    dest_path: &std::path::Path,
+) -> Result<u64, String> {
+    use std::io::Write;
+    const BUFFER_SIZE: i32 = 64 * 1024;
+
+    let java_buffer = env
+        .new_byte_array(BUFFER_SIZE)
+        .map_err(|e| map_android_jni_error(env, e))?;
+    let mut rust_buffer = vec![0i8; BUFFER_SIZE as usize];
+    let mut file = std::fs::File::create(dest_path)
+        .map_err(|e| format!("Failed to create {}: {}", dest_path.display(), e))?;
+    let mut total: u64 = 0;
+
+    loop {
+        let read_count = env
+            .call_method(input_stream, "read", "([B)I", &[(&java_buffer).into()])
+            .and_then(|value| value.i())
+            .map_err(|e| map_android_jni_error(env, e))?;
+
+        if read_count < 0 {
+            break;
+        }
+        if read_count == 0 {
+            continue;
+        }
+
+        let read_len = read_count as usize;
+        env.get_byte_array_region(&java_buffer, 0, &mut rust_buffer[..read_len])
+            .map_err(|e| map_android_jni_error(env, e))?;
+        let chunk: Vec<u8> = rust_buffer[..read_len].iter().map(|b| *b as u8).collect();
+        file.write_all(&chunk).map_err(|e| e.to_string())?;
+        total += read_len as u64;
+    }
+
+    file.flush().map_err(|e| e.to_string())?;
+    Ok(total)
+}
+
+/// 读取并清空 MainActivity 暂存的系统分享/「打开方式」URI 列表（\n 分隔）。
+/// Kotlin 侧 companion `@JvmStatic takePendingShareUris()` 读取即清空，
+/// 冷启动与 onNewIntent 两条路径统一由前端挂载/恢复时轮询消费。
+#[cfg(target_os = "android")]
+pub fn consume_android_pending_share_uris() -> Result<Vec<String>, String> {
+    let vm = unsafe { JavaVM::from_raw(android_context().vm().cast()) }
+        .map_err(|e| format!("Failed to access Android JVM: {}", e))?;
+    let mut env = vm
+        .attach_current_thread()
+        .map_err(|e| format!("Failed to attach current thread to Android JVM: {}", e))?;
+
+    let class = env
+        .find_class("io/github/CyberTimon/RapidRAW/MainActivity")
+        .map_err(|e| map_android_jni_error(&mut env, e))?;
+    let value = env
+        .call_static_method(&class, "takePendingShareUris", "()Ljava/lang/String;", &[])
+        .and_then(|v| v.l())
+        .map_err(|e| map_android_jni_error(&mut env, e))?;
+
+    if value.is_null() {
+        return Ok(Vec::new());
+    }
+    let jstr = JString::from(value);
+    let joined: String = env
+        .get_string(&jstr)
+        .map_err(|e| map_android_jni_error(&mut env, e))?
+        .into();
+    Ok(joined
+        .split('\n')
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .collect())
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn consume_android_pending_share_uris() -> Result<Vec<String>, String> {
+    Ok(Vec::new())
+}
+
+/// 消费系统分享/「打开方式」暂存的 content URI 列表（Android），
+/// 其余平台恒为空。前端在挂载与应用恢复（visibilitychange）时轮询。
+#[tauri::command]
+pub fn poll_android_pending_share_uris() -> Result<Vec<String>, String> {
+    consume_android_pending_share_uris()
+}
+
 /// 读取 APK 内打包资源（bundle.resources 落在 assets/ 下，无文件系统路径）。
 /// `rel_path` 为相对于 assets 根的路径，如 `resources/film_luts/X.cube`。
 #[cfg(target_os = "android")]
