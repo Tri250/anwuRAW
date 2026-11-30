@@ -465,7 +465,19 @@
       "lumaNr": "Szum luminancji",
       "maskFailed": "Rozpoznanie nieudane",
       "modelDownloading": "Pobieranie modelu AI",
+      "models": {
+        "title": "Modele AI",
+        "missing": "Nie pobrano",
+        "installedMb": "Gotowe · {{mb}} MB",
+        "downloadMissing": "Pobierz brakujące modele ({{count}})",
+        "downloadAction": "Pobierz",
+        "downloading": "Pobieranie…",
+        "ensureDone": "Wszystkie modele AI są gotowe",
+        "ensureFailed": "Nie udało się pobrać modelu: {{error}}",
+        "loading": "Wczytywanie listy modeli…"
+      },
       "proceduralSky": "Model AI nieba niedostępny — użyto proceduralnego wykrywania (pobierz model AI dla dokładniejszych masek)",
+      "proceduralSkyHint": "Użyto proceduralnego wykrywania nieba (kolor + horyzont). Pobierz model AI, aby uzyskać dokładniejsze maski.",
       "removeMask": "Usuń zaznaczenie",
       "skyStrength": "Siła nieba",
       "sourceBadge": {
@@ -495,6 +507,11 @@
         "experimental": "Eksperymentalne",
         "failed": "Nie rozpoznano stylu — korekty bez zmian",
         "intensity": "Intensywność {{n}}%",
+        "localRef": "Lokalna referencja",
+        "localRefApplied": "Zastosowano dopasowanie koloru do lokalnej referencji",
+        "localRefFailed": "Dopasowanie koloru do lokalnej referencji nie powiodło się — spróbuj ponownie",
+        "localRefNoPatch": "Referencja jest zbyt podobna do bieżącego zdjęcia",
+        "localRefHint": "Lokalna referencja: wybierz próbkę stylu — transfer koloru odbywa się w całości na urządzeniu, nic nie jest wysyłane",
         "negatedHint": "Zignorowano zaprzeczone opisy: {{terms}}",
         "placeholder": "Opisz pożądany styl, np. jasny japoński, filmowy teal-orange, cz-b",
         "title": "Słowa stylu"

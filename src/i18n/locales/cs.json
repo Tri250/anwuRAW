@@ -465,7 +465,19 @@
       "lumaNr": "Šum jasnosti",
       "maskFailed": "Rozpoznání selhalo",
       "modelDownloading": "Stahuji model AI",
+      "models": {
+        "title": "AI modely",
+        "missing": "Nestaženo",
+        "installedMb": "Připraveno · {{mb}} MB",
+        "downloadMissing": "Stáhnout chybějící modely ({{count}})",
+        "downloadAction": "Stáhnout",
+        "downloading": "Stahování…",
+        "ensureDone": "Všechny AI modely jsou připraveny",
+        "ensureFailed": "Stažení modelu selhalo: {{error}}",
+        "loading": "Načítání seznamu modelů…"
+      },
       "proceduralSky": "AI model oblohy stažen — použito procedurální rozpoznávání (stáhněte AI model pro přesnější masky)",
+      "proceduralSkyHint": "Používá se procedurální detekce oblohy (barva + horizont). Stáhněte AI model pro přesnější masky.",
       "removeMask": "Odebrat výběr",
       "skyStrength": "Intenzita oblohy",
       "sourceBadge": {
@@ -495,6 +507,11 @@
         "experimental": "Experimentální",
         "failed": "Styl nebyl rozpoznán — úpravy beze změn",
         "intensity": "Intenzita {{n}}%",
+        "localRef": "Lokální reference",
+        "localRefApplied": "Přizpůsobení barev podle lokální reference použito",
+        "localRefFailed": "Přizpůsobení barev podle lokální reference selhalo — zkuste to znovu",
+        "localRefNoPatch": "Reference je s aktuální fotografií příliš podobná",
+        "localRefHint": "Lokální reference: vyberte vzor stylu — přenos barev probíhá celý na zařízení, nic se nenahrává",
         "negatedHint": "Negované popisy ignorovány: {{terms}}",
         "placeholder": "Popište požadovaný styl, např. světlý japonský, filmové teal-orange, č/b",
         "title": "Slova stylu"

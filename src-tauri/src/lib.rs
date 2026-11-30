@@ -3054,6 +3054,7 @@ pub fn run() {
             storage::clear_ai_models,
             ai_processing::get_ai_model_inventory,
             ai_processing::delete_ai_model,
+            ai_processing::ensure_ai_models,
             ai_processing::diagnose_ai,
             get_edit_history,
             save_edit_snapshot,

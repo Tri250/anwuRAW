@@ -419,7 +419,19 @@
       "lumaNr": "明度降噪",
       "maskFailed": "识别失败",
       "modelDownloading": "AI 模型下载中",
+      "models": {
+        "title": "AI 模型",
+        "missing": "未下载",
+        "installedMb": "已就位 · {{mb}} MB",
+        "downloadMissing": "下载缺失模型（{{count}}）",
+        "downloadAction": "下载模型",
+        "downloading": "模型下载中…",
+        "ensureDone": "AI 模型已全部就位",
+        "ensureFailed": "模型下载失败：{{error}}",
+        "loading": "正在读取模型清单…"
+      },
       "proceduralSky": "AI 天空模型未下载，已改用程序化天空识别（下载 AI 模型可获得更准的掩膜）",
+      "proceduralSkyHint": "当前为程序化天空识别（颜色+地平线），下载 AI 模型可获得更准掩膜",
       "removeMask": "移除识别",
       "skyStrength": "天空强度",
       "sourceBadge": {
@@ -449,6 +461,11 @@
         "experimental": "实验性",
         "failed": "未识别到风格描述，调整保持不变",
         "intensity": "强度 {{n}}%",
+        "localRef": "本地参考图",
+        "localRefApplied": "本地参考图追色已应用",
+        "localRefFailed": "本地参考图追色失败，请重试",
+        "localRefNoPatch": "样片与当前照片过于接近，无需调整",
+        "localRefHint": "本地参考图：选一张风格样片，仅在本机计算色彩迁移，照片与样片均不上传",
         "negatedHint": "已忽略否定描述：{{terms}}",
         "placeholder": "描述想要的风格，如：清透日系、电影感青橙、黑白、赛博朋克",
         "title": "风格词调色"

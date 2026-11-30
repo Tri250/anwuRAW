@@ -416,7 +416,19 @@
       "lumaNr": "輝度ノイズ除去",
       "maskFailed": "認識に失敗しました",
       "modelDownloading": "AIモデルをダウンロード中",
+      "models": {
+        "title": "AIモデル",
+        "missing": "未ダウンロード",
+        "installedMb": "準備完了 · {{mb}} MB",
+        "downloadMissing": "不足モデルをダウンロード（{{count}}）",
+        "downloadAction": "ダウンロード",
+        "downloading": "ダウンロード中…",
+        "ensureDone": "AIモデルがすべて準備できました",
+        "ensureFailed": "モデルのダウンロードに失敗しました：{{error}}",
+        "loading": "モデル一覧を読み込み中…"
+      },
       "proceduralSky": "AI空モデル未ダウンロード — プロシージャル空検出を使用しました（AIモデルでより正確に）",
+      "proceduralSkyHint": "プロシージャル空検出を使用中（色+地平線）。AIモデルをダウンロードするとより正確になります",
       "removeMask": "選択を解除",
       "skyStrength": "空の強さ",
       "sourceBadge": {
@@ -446,6 +458,11 @@
         "experimental": "実験的機能",
         "failed": "スタイルを認識できず、調整は変更されていません",
         "intensity": "強度 {{n}}%",
+        "localRef": "ローカル参照",
+        "localRefApplied": "ローカル参照のカラーマッチを適用しました",
+        "localRefFailed": "ローカル参照のカラーマッチに失敗しました。再試行してください",
+        "localRefNoPatch": "参照画像が現在の写真に近すぎるため、調整は不要です",
+        "localRefHint": "ローカル参照：スタイル見本を1枚選ぶと、端末内だけでカラートランスファーを行います。画像はアップロードされません",
         "negatedHint": "否定表現を無視しました：{{terms}}",
         "placeholder": "希望するスタイルを入力（例：クリアな日系、シネマティック青橙、モノクロ）",
         "title": "スタイルワード調整"

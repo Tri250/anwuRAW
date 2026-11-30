@@ -416,7 +416,19 @@
       "lumaNr": "휘도 노이즈",
       "maskFailed": "인식 실패",
       "modelDownloading": "AI 모델 다운로드 중",
+      "models": {
+        "title": "AI 모델",
+        "missing": "미다운로드",
+        "installedMb": "준비됨 · {{mb}} MB",
+        "downloadMissing": "누락된 모델 다운로드 ({{count}})",
+        "downloadAction": "다운로드",
+        "downloading": "다운로드 중…",
+        "ensureDone": "모든 AI 모델이 준비되었습니다",
+        "ensureFailed": "모델 다운로드 실패: {{error}}",
+        "loading": "모델 목록을 불러오는 중…"
+      },
       "proceduralSky": "AI 하늘 모델 미다운로드 — 절차적 하늘 감지 사용(AI 모델 다운로드 시 더 정확)",
+      "proceduralSkyHint": "절차적 하늘 인식 사용 중(색상+수평선). AI 모델을 다운로드하면 더 정확해집니다",
       "removeMask": "선택 제거",
       "skyStrength": "하늘 강도",
       "sourceBadge": {
@@ -446,6 +458,11 @@
         "experimental": "실험적 기능",
         "failed": "스타일을 인식하지 못했습니다 — 조정 변경 없음",
         "intensity": "강도 {{n}}%",
+        "localRef": "로컬 참조",
+        "localRefApplied": "로컬 참조 색상 매치가 적용되었습니다",
+        "localRefFailed": "로컬 참조 색상 매치에 실패했습니다. 다시 시도해 주세요",
+        "localRefNoPatch": "참조 이미지가 현재 사진과 너무 비슷합니다",
+        "localRefHint": "로컬 참조: 스타일 샘플 한 장을 선택하면 기기 내에서만 색상 전송을 계산합니다. 아무것도 업로드되지 않습니다",
         "negatedHint": "부정 표현 무시됨: {{terms}}",
         "placeholder": "원하는 스타일을 입력하세요 (예: 맑은 일본풍, 시네마틱 청오렌지, 흑백)",
         "title": "스타일 워드 컬러"

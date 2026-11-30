@@ -443,7 +443,19 @@
       "lumaNr": "Soroll de lluminància",
       "maskFailed": "Error de reconeixement",
       "modelDownloading": "Descarregant model IA",
+      "models": {
+        "title": "Models d'IA",
+        "missing": "No baixat",
+        "installedMb": "A punt · {{mb}} MB",
+        "downloadMissing": "Baixa els models que falten ({{count}})",
+        "downloadAction": "Baixa",
+        "downloading": "Baixant…",
+        "ensureDone": "Tots els models d'IA estan a punt",
+        "ensureFailed": "No s'ha pogut baixar el model: {{error}}",
+        "loading": "Carregant l'inventari de models…"
+      },
       "proceduralSky": "Model de cel IA no baixat: s'ha usat detecció procedural (baixa el model IA per a màscares més precises)",
+      "proceduralSkyHint": "S'està utilitzant detecció procedural del cel (color + horitzó). Baixa el model d'IA per obtenir màsques més precises.",
       "removeMask": "Eliminar selecció",
       "skyStrength": "Intensitat del cel",
       "sourceBadge": {
@@ -473,6 +485,11 @@
         "experimental": "Experimental",
         "failed": "No s'ha reconegut cap estil — ajustos sense canvis",
         "intensity": "Intensitat {{n}}%",
+        "localRef": "Referència local",
+        "localRefApplied": "S'ha aplicat la coincidència de color amb referència local",
+        "localRefFailed": "La coincidència amb referència local ha fallat — torna-ho a provar",
+        "localRefNoPatch": "La referència és massa semblant a la foto actual",
+        "localRefHint": "Referència local: tria una mostra d'estil — la transferència de color es calcula al dispositiu, no s'hi envia res",
         "negatedHint": "Descripcions negades ignorades: {{terms}}",
         "placeholder": "Descriu l'estil desitjat, p. ex. japonès lluminós, teal-taronja cinematogràfic, B/N",
         "title": "Paraules d'estil"

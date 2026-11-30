@@ -82,6 +82,7 @@ export enum Invokes {
   GetAiJobsStatus = 'get_ai_jobs_status',
   GetAiModelInventory = 'get_ai_model_inventory',
   DeleteAiModel = 'delete_ai_model',
+  EnsureAiModels = 'ensure_ai_models',
   GetEditHistory = 'get_edit_history',
   SaveEditSnapshot = 'save_edit_snapshot',
   CheckoutEditHistory = 'checkout_edit_history',

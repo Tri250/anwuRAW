@@ -5,6 +5,7 @@ import type { ParseKeys } from 'i18next';
 import {
   BringToFront,
   CloudSun,
+  ImagePlus,
   Loader2,
   Sparkles,
   TextSearch,
@@ -15,6 +16,7 @@ import {
   X,
   Palette,
 } from 'lucide-react';
+import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
 import { useEditorStore } from '../../store/useEditorStore';
 import { selectAiModelDownloadStatus, useProcessStore } from '../../store/useProcessStore';
@@ -46,14 +48,47 @@ import {
  * - 生成中：busy 蒙层显示模型下载进度并提供 CancelAiTask 取消出口。
  * - 风格词调色（原「一句话调色」）：ai_style_suggest 携带当前图路径（imagePath）；
  *   结果卡展示强度 / 混合风格名 / 被忽略的否定描述。
+ * - 本地参考图（v2.1.27）：选任意样片在本机做 MKL 追色（ComputeColorMatch
+ *   bures 聚合），Android 端参考图追色的真实闭环，与云参考图互补。
  * - 云参考图（实验性）：入口不可达时置灰展示而非静默隐藏（D-AI-02），操作区
  *   常驻联网隐私说明条（D-AI-03）。
+ * - AI 模型分区（v2.1.27）：面板相关模型清单可见 + 一键预下载
+ *   （ensure_ai_models，进度共用 ai-model-download-* 事件源）；程序化天空
+ *   降级时提供常驻升级引导。
  * - 9 格 tile 右上角来源圆点（青=本地模型 / 金=本地规则 / 紫=云端），首次点击
  *   某格时面板底部滑入来源说明条（D-AI-06）。
  * ------------------------------------------------------------------------- */
 
 type EnhanceIntensity = 'subtle' | 'standard' | 'strong';
-type AiBusyKind = 'enhance' | 'auto' | 'sky' | 'subject' | 'text' | 'depth' | 'style' | 'styleRef';
+type AiBusyKind = 'enhance' | 'auto' | 'sky' | 'subject' | 'text' | 'depth' | 'style' | 'styleRef' | 'localRef';
+
+/** AI 模型清单条目（GetAiModelInventory 返回，与桌面 DataManagementSettings 同构） */
+interface ModelInventoryEntry {
+  displayName: string;
+  filename: string;
+  installedBytes?: number;
+  role: string;
+}
+interface ModelInventory {
+  installedBytesTotal: number;
+  installedCount: number;
+  issues: string[];
+  models: ModelInventoryEntry[];
+  totalCount: number;
+}
+
+/** 面板相关模型角色：四项识别能力 + AI 降噪所需资产（在「AI 模型」分区展示） */
+const PANEL_MODEL_ROLES = [
+  'efficientsam_encoder',
+  'efficientsam_decoder',
+  'efficientsam_sky_prompt',
+  'foreground_fp32',
+  'foreground_fp16',
+  'efficientsam_text_encoder',
+  'clip_tokenizer',
+  'depth',
+  'denoise',
+] as const;
 
 const INTENSITIES: ReadonlyArray<{ id: EnhanceIntensity; labelKey: ParseKeys }> = [
   { id: 'subtle', labelKey: 'editor.aiEnhance.intensities.subtle' },
@@ -158,9 +193,15 @@ export default function CrystalAiToolsPanel() {
   const [showStyleInput, setShowStyleInput] = useState(false);
   /* 最近一次风格词调色结果（结果卡数据：风格名/强度/被忽略否定词） */
   const [styleResult, setStyleResult] = useState<StyleSuggestResult | null>(null);
+  /* AI 模型分区：面板相关模型清单 + 预下载进行中状态。清单进面板时拉取一次，
+   * 下载进度事件结束后再刷新（aiDownloadStatus 非 null → null 的跳变沿）。 */
+  const [modelInventory, setModelInventory] = useState<ModelInventory | null>(null);
+  const [ensureBusy, setEnsureBusy] = useState(false);
   /* 方案 B 云参考图入口：cloud 提供商 + 已登录 Pro 才可用（Android 无 Clerk
    * 登录态，cloudUser 恒为 null）。D-AI-02：不可达时不再静默隐藏入口——按钮
-   * 置灰禁用并配「桌面版能力 · 需 Pro 登录」角标，保留能力可发现性。 */
+   * 置灰禁用并配「桌面版能力 · 需 Pro 登录」角标，保留能力可发现性。
+   * Android 等效闭环走「本地参考图」（runLocalReference）：选任意样片在本机
+   * 做 MKL 追色，达到同一预期效果且零联网。 */
   const canCloudStyle = aiProvider === 'cloud' && Boolean(cloudUser);
   /* D-AI-06：来源说明条状态 —— 每格仅首次点击触发；入场 150ms fade+slide，
    * 3 秒后自动收起（先淡出再卸载节点）。 */
@@ -202,6 +243,46 @@ export default function CrystalAiToolsPanel() {
     },
     [],
   );
+
+  /* AI 模型分区：清单拉取 + 预下载闭环（v2.1.27 修复——原缺口「模型联网下载
+   * 不可控」升级为一阶能力：面板内可见、可预下载、可追踪进度）。
+   * refreshInventory 拉取面板相关模型的安装状态；预下载走新增后端命令
+   * ensure_ai_models（复用生成链路的下载管线与 ai-model-download-* 事件，
+   * 缺哪个下哪个），进度由 aiDownloadStatus 驱动、结束后跳变沿触发再刷新。 */
+  const refreshInventory = useCallback(async () => {
+    try {
+      const inv = await invoke<ModelInventory>(Invokes.GetAiModelInventory);
+      setModelInventory(inv);
+    } catch (e) {
+      console.error('Failed to get AI model inventory:', e);
+    }
+  }, []);
+  useEffect(() => {
+    void refreshInventory();
+  }, [refreshInventory]);
+  const prevDownloadRef = useRef<string | null>(null);
+  useEffect(() => {
+    const was = prevDownloadRef.current;
+    prevDownloadRef.current = aiDownloadStatus;
+    if (was && !aiDownloadStatus) void refreshInventory();
+  }, [aiDownloadStatus, refreshInventory]);
+  const panelModels = modelInventory?.models.filter((m) => (PANEL_MODEL_ROLES as readonly string[]).includes(m.role)) ?? [];
+  const panelMissing = panelModels.filter((m) => !m.installedBytes);
+  const ensureReady = Boolean(modelInventory) && !ensureBusy && panelMissing.length > 0 && !aiDownloadStatus;
+  const runEnsureModels = useCallback(async () => {
+    if (!ensureReady) return;
+    setEnsureBusy(true);
+    try {
+      await invoke(Invokes.EnsureAiModels);
+      toast.success(tKey('crystal.ai.models.ensureDone'));
+    } catch (e) {
+      console.error('AI model download failed:', e);
+      toast.error(tKey('crystal.ai.models.ensureFailed', { error: String(e) }));
+    } finally {
+      setEnsureBusy(false);
+      void refreshInventory();
+    }
+  }, [ensureReady, refreshInventory, tKey]);
 
   const runEnhance = useCallback(async () => {
     if (busy) return;
@@ -375,6 +456,77 @@ export default function CrystalAiToolsPanel() {
       setBusy(null);
     }
   }, [busy, getCloudToken, applyPatch, stylePrompt, t]);
+
+  /* 本地参考图（v2.1.27 修复，Android 端参考图追色的真实闭环）：从相册/文件
+   * 挑一张风格样片 → compute_color_match（MKL 色彩迁移，bures 聚合）本机计算
+   * → 非破坏性补丁上当前图。与调色面板 AI 追色同链路（Android content:// 由
+   * 后端 ContentResolver 读取），零联网零登录；与云参考图互补——后者是桌面
+   * Pro 能力（提示词→云端文生图），本入口覆盖「以参考图为风格来源」的核心
+   * 预期效果。跨图守卫与图片就绪守卫同其他异步链路。 */
+  const runLocalReference = useCallback(async () => {
+    if (busy) return;
+    const img = useEditorStore.getState().selectedImage;
+    if (!img?.path) {
+      toast.info(t('crystal.aiRecommend.notReady'));
+      return;
+    }
+    setBusy('localRef');
+    try {
+      const { osPlatform } = useSettingsStore.getState();
+      const selected = await openFileDialog({
+        multiple: false,
+        filters:
+          osPlatform === 'android'
+            ? []
+            : [
+                {
+                  name: 'Images',
+                  extensions: [
+                    'jpg',
+                    'jpeg',
+                    'png',
+                    'tif',
+                    'tiff',
+                    'webp',
+                    'avif',
+                    'jxl',
+                    'heic',
+                    'dng',
+                    'cr2',
+                    'cr3',
+                    'nef',
+                    'arw',
+                    'raf',
+                    'orf',
+                    'rw2',
+                  ],
+                },
+              ],
+      });
+      const samplePath = Array.isArray(selected) ? selected[0] : selected;
+      if (!samplePath) return;
+      // 跨图守卫：选片期间可能已切图
+      if (useEditorStore.getState().selectedImage?.path !== img.path) return;
+      const match = await invoke<{ adjustments: Partial<Adjustments> }>(Invokes.ComputeColorMatch, {
+        samplePaths: [samplePath],
+        targetPath: img.path,
+        aggregate: 'bures',
+      });
+      if (useEditorStore.getState().selectedImage?.path !== img.path) return;
+      if (!match.adjustments || Object.keys(match.adjustments).length === 0) {
+        toast.info(t('crystal.ai.style.localRefNoPatch'));
+        return;
+      }
+      applyPatch(match.adjustments);
+      setShowStyleInput(false);
+      toast.success(t('crystal.ai.style.localRefApplied'));
+    } catch (e) {
+      console.error('AI local style reference failed:', e);
+      toast.error(t('crystal.ai.style.localRefFailed'));
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, applyPatch, t]);
 
   /* 天空识别 —— 复用桌面 sky mask 链路；识别成功后以容器级
    * MaskAdjustments（clarity/dehaze/saturation）提供「天空强度」滑杆。 */
@@ -868,6 +1020,23 @@ export default function CrystalAiToolsPanel() {
                 >
                   {t('crystal.ai.style.title')}
                 </button>
+                {/* 本地参考图（Android 端真实闭环）：选一张样片在本机做色彩迁移，
+                 * 与云参考图互补；首次点击同样触发底部来源说明（rule=本地计算）。 */}
+                <span className="relative inline-flex shrink-0">
+                  <button
+                    className="cx-chip shrink-0"
+                    title={`${t('crystal.ai.style.localRef')} · ${tKey(AI_SOURCE_BADGES.rule.badgeKey)}`}
+                    aria-label={`${t('crystal.ai.style.localRef')} · ${tKey(AI_SOURCE_BADGES.rule.badgeKey)}`}
+                    disabled={Boolean(busy)}
+                    onClick={() => {
+                      haptic(6);
+                      showSourceNote('localRef', 'rule');
+                      void runLocalReference();
+                    }}
+                  >
+                    {busy === 'localRef' ? <Loader2 size={12} className="animate-spin" /> : <ImagePlus size={12} />}
+                  </button>
+                </span>
                 {/* D-AI-02：云参考图入口不可达（非 cloud 提供商 / 未登录 Pro，
                  * Android 恒为后者）时置灰禁用而非静默隐藏；可达时首次点击
                  * 触发底部「云端」来源说明。 */}
@@ -928,6 +1097,13 @@ export default function CrystalAiToolsPanel() {
                 </div>
                 <div className="text-[10px] mt-0.5" style={{ color: 'var(--cx-faint)' }}>
                   {tKey('crystal.ai.style.cloudPrivacyNote')}
+                </div>
+                {/* 本地参考图说明：与云参考图互补，覆盖 Android 端参考图追色 */}
+                <div className="flex items-center gap-1.5 mt-1">
+                  <ImagePlus size={10} style={{ color: 'var(--cx-faint)', flexShrink: 0 }} />
+                  <div className="text-[10px]" style={{ color: 'var(--cx-faint)' }}>
+                    {tKey('crystal.ai.style.localRefHint')}
+                  </div>
                 </div>
               </div>
             </>
@@ -992,6 +1168,37 @@ export default function CrystalAiToolsPanel() {
                     <X size={11} />
                     {t('crystal.ai.removeMask')}
                   </button>
+                  {/* 程序化降级引导（v2.1.27 修复）：ESAM3 未下载时天空走程序化
+                   * 识别（aiSource="procedural"），原只有一次性 toast；现常驻
+                   * 提示行 + 「下载模型」直达预下载，下载完成后可重跑识别升级。 */}
+                  {skyContainer && String(skyContainer.subMasks[0]?.parameters?.aiSource ?? '') === 'procedural' && (
+                    <div
+                      className="flex items-center gap-1.5 rounded-lg px-2 py-1.5"
+                      style={{ background: 'var(--cx-card2)', border: '1px solid var(--cx-border)' }}
+                    >
+                      <span className="text-[10px] leading-snug grow" style={{ color: 'var(--cx-muted)' }}>
+                        {tKey('crystal.ai.proceduralSkyHint')}
+                      </span>
+                      {/* 模型仍有缺失时才显示下载按钮；已全部就位则提示行保留、
+                       * 重跑天空识别即自动升级为 AI 掩膜（aiSource 随之更新）。 */}
+                      {panelMissing.length > 0 && (
+                        <button
+                          className="cx-chip shrink-0"
+                          disabled={!ensureReady}
+                          onClick={() => {
+                            haptic(6);
+                            void runEnsureModels();
+                          }}
+                        >
+                          {ensureBusy || aiDownloadStatus ? (
+                            <Loader2 size={11} className="animate-spin" />
+                          ) : (
+                            tKey('crystal.ai.models.downloadAction')
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
               {subjectReady && (
@@ -1198,6 +1405,69 @@ export default function CrystalAiToolsPanel() {
               value={Number(adjustments.dehaze ?? 0)}
               onChange={(v) => applyPatch({ dehaze: v })}
             />
+          </CxSubSection>
+
+          {/* AI 模型分区（v2.1.27 修复）：模型依赖从「不可控的外部依赖」升级为
+           * 面板内一阶能力——清单可见（已就位/未下载 + 体积）、可预下载
+           * （ensure_ai_models 缺哪个下哪个）、进度可追踪（与生成链路共用
+           * ai-model-download-* 事件源）。天空/主体/文本/景深/降噪所需资产
+           * 全部就位后分区收起为状态行，不占版面。 */}
+          <CxSubSection labelKey="crystal.ai.models.title">
+            {panelModels.length > 0 ? (
+              <>
+                {panelModels.map((m) => (
+                  <div key={m.role} className="flex items-center gap-1.5 py-0.5">
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0"
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: '50%',
+                        background: m.installedBytes ? 'var(--cx-accent)' : 'var(--cx-faint)',
+                        opacity: m.installedBytes ? 1 : 0.5,
+                      }}
+                    />
+                    <span className="text-[11px] grow truncate" style={{ color: 'var(--cx-ink)' }}>
+                      {m.displayName}
+                    </span>
+                    <span className="text-[10px] shrink-0" style={{ color: 'var(--cx-faint)' }}>
+                      {m.installedBytes
+                        ? tKey('crystal.ai.models.installedMb', { mb: (m.installedBytes / (1024 * 1024)).toFixed(1) })
+                        : tKey('crystal.ai.models.missing')}
+                    </span>
+                  </div>
+                ))}
+                {panelMissing.length > 0 && (
+                  <button
+                    className="cx-chip w-full mt-1"
+                    disabled={!ensureReady}
+                    onClick={() => {
+                      haptic(6);
+                      void runEnsureModels();
+                    }}
+                  >
+                    {ensureBusy || aiDownloadStatus ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Loader2 size={11} className="animate-spin" />
+                        {tKey('crystal.ai.models.downloading')}
+                      </span>
+                    ) : (
+                      tKey('crystal.ai.models.downloadMissing', { count: panelMissing.length })
+                    )}
+                  </button>
+                )}
+                {aiDownloadStatus && (
+                  <div className="text-[10px] mt-1" style={{ color: 'var(--cx-muted)' }}>
+                    {t('crystal.ai.modelDownloading')} · {aiDownloadStatus}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="text-[10px]" style={{ color: 'var(--cx-faint)' }}>
+                {tKey('crystal.ai.models.loading')}
+              </div>
+            )}
           </CxSubSection>
         </div>
         {busy && (

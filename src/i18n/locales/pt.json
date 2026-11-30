@@ -443,7 +443,19 @@
       "lumaNr": "Ruído de luminância",
       "maskFailed": "Falha no reconhecimento",
       "modelDownloading": "Baixando modelo de IA",
+      "models": {
+        "title": "Modelos de IA",
+        "missing": "Não baixado",
+        "installedMb": "Pronto · {{mb}} MB",
+        "downloadMissing": "Baixar modelos em falta ({{count}})",
+        "downloadAction": "Baixar",
+        "downloading": "Baixando…",
+        "ensureDone": "Todos os modelos de IA estão prontos",
+        "ensureFailed": "Falha ao baixar o modelo: {{error}}",
+        "loading": "A carregar inventário de modelos…"
+      },
       "proceduralSky": "Modelo de céu IA não baixado: usada deteção procedural (baixe o modelo IA para máscaras mais precisas)",
+      "proceduralSkyHint": "A usar deteção procedural de céu (cor + horizonte). Descarregue o modelo de IA para máscaras mais precisas.",
       "removeMask": "Remover seleção",
       "skyStrength": "Intensidade do céu",
       "sourceBadge": {
@@ -473,6 +485,11 @@
         "experimental": "Experimental",
         "failed": "Nenhum estilo reconhecido — ajustes inalterados",
         "intensity": "Intensidade {{n}}%",
+        "localRef": "Referência local",
+        "localRefApplied": "Correspondência de cor com referência local aplicada",
+        "localRefFailed": "Falha na correspondência com referência local — tente novamente",
+        "localRefNoPatch": "A referência é demasiado parecida com a foto atual",
+        "localRefHint": "Referência local: escolha uma amostra de estilo — a transferência de cor é calculada no dispositivo, nada é enviado",
         "negatedHint": "Descrições negadas ignoradas: {{terms}}",
         "placeholder": "Descreva o estilo desejado, ex. japonês arejado, teal-orange cinematográfico, P&B",
         "title": "Palavras de estilo"

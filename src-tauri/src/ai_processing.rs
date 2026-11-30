@@ -4169,6 +4169,30 @@ pub async fn delete_ai_model(
     Ok(())
 }
 
+/// AI 工具面板（Android）「预下载模型」：按面板四项模型能力逐组确保资产就位
+/// （天空=ESAM3 sky 组 / 主体=BiRefNet（按 GPU 自动选 fp16/fp32）/
+/// 文本=ESAM3 text 组 + CLIP tokenizer / 景深=Depth Anything）。
+/// 复用 `get_or_init_ai_models` 下载链路——缺哪个下哪个，已就位的组立即跳过；
+/// 下载进度经既有 `ai-model-download-start/progress/finish` 事件推送
+/// （前端 busy 蒙层与「AI 模型」分区共用同一进度源）。任一组失败即中止并上报。
+#[tauri::command]
+pub async fn ensure_ai_models(
+    app_handle: tauri::AppHandle,
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<(), String> {
+    for model in [
+        AiMaskModel::Sky,
+        AiMaskModel::Foreground,
+        AiMaskModel::Text,
+        AiMaskModel::Depth,
+    ] {
+        get_or_init_ai_models(&app_handle, &state.ai_state, &state.ai_init_lock, model)
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
