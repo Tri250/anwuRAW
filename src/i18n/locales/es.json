@@ -661,7 +661,7 @@
       "toast": {
         "failed": "Falló la detección — se mantienen los ajustes globales",
         "globalOnly": "Ajustes globales aplicados — no se detectó rostro",
-        "multiFace": "Foto grupal — solo se aplican parámetros globales y de protección"
+        "multiFace": "Foto grupal — suavizado aplicado a todos los rostros detectados"
       },
       "unifyDone": "Tono unificado",
       "unifyFailed": "Error al unificar",

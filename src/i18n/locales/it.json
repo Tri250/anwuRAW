@@ -661,7 +661,7 @@
       "toast": {
         "failed": "Rilevamento non riuscito — regolazioni globali mantenute",
         "globalOnly": "Regolazioni globali applicate — nessun volto rilevato",
-        "multiFace": "Foto di gruppo — applicati solo parametri globali e protettivi"
+        "multiFace": "Foto di gruppo — levigatura applicata a tutti i volti rilevati"
       },
       "unifyDone": "Tono unificato",
       "unifyFailed": "Unificazione non riuscita",

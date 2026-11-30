@@ -683,7 +683,7 @@
       "toast": {
         "failed": "Wykrywanie nie powiodło się — zachowano korekty globalne",
         "globalOnly": "Zastosowano korekty globalne — nie wykryto twarzy",
-        "multiFace": "Zdjęcie grupowe — zastosowano tylko parametry globalne i ochronne"
+        "multiFace": "Zdjęcie grupowe — wygładzenie zastosowane na wszystkich wykrytych twarzach"
       },
       "unifyDone": "Wyrównano ton skóry",
       "unifyFailed": "Ujednolicenie nie powiodło się",

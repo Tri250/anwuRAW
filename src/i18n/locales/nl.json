@@ -639,7 +639,7 @@
       "toast": {
         "failed": "Detectie mislukt — globale aanpassingen behouden",
         "globalOnly": "Globale aanpassingen toegepast — geen gezicht gedetecteerd",
-        "multiFace": "Groepsfoto — alleen globale en beschermende parameters toegepast"
+        "multiFace": "Groepsfoto — gladstrijken toegepast op alle gedetecteerde gezichten"
       },
       "unifyDone": "Huidtint gelijkgetrokken",
       "unifyFailed": "Unifieren mislukt",

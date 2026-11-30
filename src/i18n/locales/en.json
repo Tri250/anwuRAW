@@ -642,7 +642,7 @@
       "toast": {
         "failed": "Detection failed — global adjustments kept",
         "globalOnly": "Global adjustments applied — no face detected",
-        "multiFace": "Group photo — only global & protective params applied"
+        "multiFace": "Group photo — smoothing applied to all detected faces"
       },
       "unifyDone": "Skin tone unified",
       "unifyFailed": "Skin unification failed",

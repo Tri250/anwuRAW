@@ -639,7 +639,7 @@
       "toast": {
         "failed": "Erkennung fehlgeschlagen – globale Anpassungen beibehalten",
         "globalOnly": "Globale Anpassungen angewendet – kein Gesicht erkannt",
-        "multiFace": "Gruppenfoto – nur globale und schützende Parameter angewendet"
+        "multiFace": "Gruppenfoto – Glättung auf alle erkannten Gesichter angewendet"
       },
       "unifyDone": "Hautton vereinheitlicht",
       "unifyFailed": "Vereinheitlichung fehlgeschlagen",

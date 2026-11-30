@@ -661,7 +661,7 @@
       "toast": {
         "failed": "Detecció fallida — s'han mantingut els ajustos globals",
         "globalOnly": "Ajustos globals aplicats — no s'ha detectat cap cara",
-        "multiFace": "Foto de grup — només s'apliquen paràmetres globals i de protecció"
+        "multiFace": "Foto de grup — suavitzat aplicat a totes les cares detectades"
       },
       "unifyDone": "To de pell unificat",
       "unifyFailed": "Error en unificar",

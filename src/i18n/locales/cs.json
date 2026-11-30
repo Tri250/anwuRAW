@@ -683,7 +683,7 @@
       "toast": {
         "failed": "Detekce selhala — globální úpravy zachovány",
         "globalOnly": "Globální úpravy aplikovány — nebyla detekována tvář",
-        "multiFace": "Skupinová fotografie — aplikovány pouze globální a ochranné parametry"
+        "multiFace": "Skupinová fotografie — vyhlazení použito na všechny detekované tváře"
       },
       "unifyDone": "Tón pleti sjednocen",
       "unifyFailed": "Sjednocení se nezdařilo",

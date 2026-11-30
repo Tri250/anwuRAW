@@ -637,7 +637,7 @@
       "toast": {
         "failed": "识别失败，已保留全局调整",
         "globalOnly": "已完成全局调整，未检测到人脸",
-        "multiFace": "多人合影，仅应用全局与保护性参数"
+        "multiFace": "多人合影，已为多张人脸应用磨皮"
       },
       "unifyDone": "肤色已统一",
       "unifyFailed": "统一肤色失败",
