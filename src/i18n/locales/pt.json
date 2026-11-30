@@ -796,6 +796,7 @@
       },
       "probe": "Conta-gotas",
       "probeArmed": "Toque na pré-visualização para amostrar",
+      "pointCurveHint": "Toque para adicionar · arraste para ajustar · pressione e segure para remover um ponto",
       "saturation": "Saturação",
       "shadows": "Sombras",
       "tabColor": "Cor",

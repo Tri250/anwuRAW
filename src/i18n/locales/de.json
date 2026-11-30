@@ -774,6 +774,7 @@
       },
       "probe": "Pipette",
       "probeArmed": "Vorschau antippen zum Samplen",
+      "pointCurveHint": "Tippen zum Hinzuf\u00fcgen \u00b7 Ziehen zum Anpassen \u00b7 lange dr\u00fccken zum Entfernen eines Punkts",
       "saturation": "Sättigung",
       "shadows": "Tiefen",
       "tabColor": "Farbe",

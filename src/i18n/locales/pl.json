@@ -818,6 +818,7 @@
       },
       "probe": "Pipeta",
       "probeArmed": "Dotknij podglądu, aby pobrać próbkę",
+      "pointCurveHint": "Dotknij, aby dodać · przeciągnij, aby dostosować · przytrzymaj, aby usunąć punkt",
       "saturation": "Nasycenie",
       "shadows": "Cienie",
       "tabColor": "Kolor",

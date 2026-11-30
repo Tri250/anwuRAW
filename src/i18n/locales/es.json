@@ -796,6 +796,7 @@
       },
       "probe": "Cuentagotas",
       "probeArmed": "Toca la vista previa para muestrear",
+      "pointCurveHint": "Toca para a\u00f1adir \u00b7 arrastra para ajustar \u00b7 mant\u00e9n pulsado para eliminar un punto",
       "saturation": "Saturación",
       "shadows": "Sombras",
       "tabColor": "Color",

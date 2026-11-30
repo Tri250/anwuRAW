@@ -12,6 +12,7 @@ import { prepareAdjustmentsPayload } from '../../utils/backendPayload';
 import { Invokes } from '../ui/AppProperties';
 import { computeMobileRoi, flushMobileViewport, getMobileViewport, setMobileViewport } from './mobileViewport';
 import { useCrystalAdjust, haptic, useHslProbeStore, useImmersiveCropStore } from './crystalShared';
+import { toRelativeWhiteBalance, withRelativeWhiteBalance } from '../../utils/whiteBalance';
 
 /* ---------------------------------------------------------------------------
  * P2 预览区升级：双指缩放 + 平移 + 双击缩放 + 前后对比分割滑杆。
@@ -145,6 +146,7 @@ export default function CrystalPreview({
   const probeSampling = useHslProbeStore((s) => s.sampling);
   const probeMarkTimer = useRef<number | null>(null);
   const [probeMark, setProbeMark] = useState<{ x: number; y: number } | null>(null);
+  const { setAdjustments } = useCrystalAdjust();
 
   const runProbe = useCallback(async (clientX: number, clientY: number) => {
     const img = imgRef.current;
@@ -154,17 +156,41 @@ export default function CrystalPreview({
     const u = clamp01((clientX - rect.left) / Math.max(rect.width, 1));
     const v = clamp01((clientY - rect.top) / Math.max(rect.height, 1));
     const store = useHslProbeStore.getState();
+    const mode = store.mode;
     store.setSampling(true);
     try {
-      const sample = await invoke<{
-        r: number;
-        g: number;
-        b: number;
-        hue: number;
-        saturation: number;
-        lightness: number;
-      }>('sample_point_color', { u, v, jsAdjustments: useEditorStore.getState().adjustments });
-      store.setResult(sample);
+      if (mode === 'wb') {
+        /* 白平衡吸管（调色 100% 修复）：单击点周围取 ~10% 小方域，后端按当前
+         * 调整栈渲染后做中性灰推导——与桌面 ImageCanvas.applyWbPick 同命令
+         * sample_white_balance；picked Kelvin/色调经 toRelativeWhiteBalance 换算
+         * 写回 temperature/tint 相对滑杆（无 as-shot 基线时不写，与桌面一致）。 */
+        const half = 0.05;
+        const corners = [
+          { x: clamp01(u - half), y: clamp01(v - half) },
+          { x: clamp01(u + half), y: clamp01(v - half) },
+          { x: clamp01(u + half), y: clamp01(v + half) },
+          { x: clamp01(u - half), y: clamp01(v + half) },
+        ];
+        const sample = await invoke<{ temperature: number; tint: number }>(Invokes.SampleWhiteBalance, {
+          corners,
+          jsAdjustments: useEditorStore.getState().adjustments,
+        });
+        const asShot = useEditorStore.getState().selectedImage?.asShotWhiteBalance;
+        if (asShot) {
+          const picked = { temperature: sample.temperature, tint: sample.tint };
+          setAdjustments((prev) => withRelativeWhiteBalance(prev, toRelativeWhiteBalance(asShot, picked)));
+        }
+      } else {
+        const sample = await invoke<{
+          r: number;
+          g: number;
+          b: number;
+          hue: number;
+          saturation: number;
+          lightness: number;
+        }>('sample_point_color', { u, v, jsAdjustments: useEditorStore.getState().adjustments });
+        store.setResult(sample);
+      }
       const cRect = containerRef.current?.getBoundingClientRect();
       if (cRect) {
         setProbeMark({ x: clientX - cRect.left, y: clientY - cRect.top });
@@ -173,11 +199,11 @@ export default function CrystalPreview({
       }
       haptic(10);
     } catch (err) {
-      console.error('[crystal] hsl probe failed:', err);
+      console.error('[crystal] probe failed:', err);
     } finally {
       store.disarm();
     }
-  }, []);
+  }, [setAdjustments]);
 
   /* P0-2: 1:1 视口金字塔 —— 手势结束上报视口并触发 ROI 重渲染与 hi-fi 补丁 */
   const mobileRoiVersion = useEditorStore((s) => s.mobileRoiVersion);

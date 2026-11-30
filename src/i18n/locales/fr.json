@@ -796,6 +796,7 @@
       },
       "probe": "Pipette",
       "probeArmed": "Touchez l'aperçu pour échantillonner",
+      "pointCurveHint": "Touchez pour ajouter · glissez pour ajuster · appui long pour supprimer un point",
       "saturation": "Saturation",
       "shadows": "Ombres",
       "tabColor": "Couleur",

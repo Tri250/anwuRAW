@@ -769,6 +769,7 @@
       },
       "probe": "サンプル",
       "probeArmed": "プレビューをタップしてサンプリング",
+      "pointCurveHint": "タップで追加 · ドラッグで調整 · 長押しで削除",
       "saturation": "彩度",
       "shadows": "シャドウ",
       "tabColor": "色",

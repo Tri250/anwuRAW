@@ -769,6 +769,7 @@
       },
       "probe": "색 추출",
       "probeArmed": "미리보기를 탭하여 색 추출",
+      "pointCurveHint": "탭하여 추가 · 드래그로 조정 · 길게 눌러 삭제",
       "saturation": "채도",
       "shadows": "그림자",
       "tabColor": "색상",

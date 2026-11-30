@@ -796,6 +796,7 @@
       },
       "probe": "Contagocce",
       "probeArmed": "Tocca l'anteprima per campionare",
+      "pointCurveHint": "Tocca per aggiungere \u00b7 trascina per regolare \u00b7 tieni premuto per rimuovere un punto",
       "saturation": "Saturazione",
       "shadows": "Ombre",
       "tabColor": "Colore",

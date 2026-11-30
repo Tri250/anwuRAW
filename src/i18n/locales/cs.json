@@ -818,6 +818,7 @@
       },
       "probe": "Pipeta",
       "probeArmed": "Klepnutím na náhled odeberte vzorek",
+      "pointCurveHint": "Klepnutím přidáte · tažením upravíte · dlouhým stiskem odstraníte bod",
       "saturation": "Nasycení",
       "shadows": "Stíny",
       "tabColor": "Barva",

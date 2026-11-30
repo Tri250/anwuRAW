@@ -8,7 +8,9 @@ import {
   Aperture,
   Check,
   Circle,
+  ClipboardPaste,
   Contrast,
+  Copy,
   CopyPlus,
   Crop,
   Eye,
@@ -40,6 +42,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import {
   Adjustments,
   ColorCalibration,
+  Coord,
   DEFAULT_PARAMETRIC_CURVE_SETTINGS,
   ParametricCurve,
   INITIAL_ADJUSTMENTS,
@@ -47,9 +50,17 @@ import {
   RelightLight,
   createRelightLight,
   getActiveTools,
+  getDefaultCurves,
   getRelightLightColor,
   setToolActive,
 } from '../../utils/adjustments';
+import {
+  CAMERA_PROFILES,
+  DEFAULT_CAMERA_PROFILE_ID,
+  getCameraProfileTools,
+  getCameraProfileValues,
+} from '../../utils/cameraProfiles';
+import { resolveWhiteBalance } from '../../utils/whiteBalance';
 import { calculateCenteredCrop, calculateAutoCropForRotation } from '../../utils/cropUtils';
 import { buildParametricPoints, isDefaultParametricCurve } from '../../utils/parametricCurve';
 import { createSubMask } from '../../utils/maskUtils';
@@ -242,10 +253,44 @@ const CALIBRATION_PRIMARIES: Array<{ id: 'red' | 'green' | 'blue'; swatch: strin
   { id: 'blue', swatch: '#60a5fa' },
 ];
 
+/* 调色 100% 修复：色调映射器 ×4（文案与桌面 Basic.tsx 同源键；toneMapper 属
+ * 后端无条件消费键，无需工具激活门控）。 */
+const TONE_MAPPERS: ReadonlyArray<{
+  id: Adjustments['toneMapper'];
+  labelKey: ParseKeys;
+  descKey: ParseKeys;
+}> = [
+  { id: 'basic', labelKey: 'adjustments.basic.mappers.basic', descKey: 'adjustments.basic.mappers.basicDesc' },
+  { id: 'agx', labelKey: 'adjustments.basic.mappers.agx', descKey: 'adjustments.basic.mappers.agxDesc' },
+  {
+    id: 'pbrNeutral',
+    labelKey: 'adjustments.basic.mappers.pbrNeutral',
+    descKey: 'adjustments.basic.mappers.pbrNeutralDesc',
+  },
+  { id: 'aces', labelKey: 'adjustments.basic.mappers.aces', descKey: 'adjustments.basic.mappers.acesDesc' },
+];
+
+/* 调色 100% 修复：相机配置文件 chips（与桌面 Color.tsx handleCameraProfileChange
+ * 同语义——整组写受管键：中性基线 + 配置补丁，切换不残留上一档）。 */
+const CAMERA_PROFILE_CHIPS: ReadonlyArray<{ id: string; name: string | null }> = [
+  { id: DEFAULT_CAMERA_PROFILE_ID, name: null },
+  ...CAMERA_PROFILES.map((p) => ({ id: p.id, name: p.name })),
+];
+
+/* 点/参数曲线通道剪贴板（模块级，与桌面 Curves.tsx 同形态；跨通道、应用会话内有效）。
+ * convertParametricToPoints 与 buildParametricPoints 同一实现，直接复用。 */
+let pointCurveClipboard: Coord[] | null = null;
+let parametricCurveClipboard: ParametricCurve['luma'] | null = null;
+/* 桌面同源常量：GPU 着色器固定 16 点数组；x 向最小间隔；触屏命中半径与长按删除时长 */
+const MAX_CURVE_POINTS = 16;
+const MIN_POINT_GAP_X = 1;
+const CURVE_POINT_HIT_PX = 16;
+const CURVE_LONGPRESS_MS = 500;
+
 function TonePanel() {
   const { t } = useTranslation();
   const adjustments = useEditorStore((s) => s.adjustments);
-  const { applyPatch } = useCrystalAdjust();
+  const { applyPatch, setAdjustments } = useCrystalAdjust();
   const [tab, setTab] = useState<ToneTab>('light');
   const [band, setBand] = useState<keyof Adjustments['hsl']>('reds');
   const [gradingRegion, setGradingRegion] = useState<GradingRegion>('shadows');
@@ -255,14 +300,33 @@ function TonePanel() {
   const bandHsl = adjustments.hsl?.[band] ?? { hue: 0, saturation: 0, luminance: 0 };
 
   /* P1-3: HSL 取样探针 —— tone 面板 arm，CrystalPreview 下一次单击取样回填；
-   * 结果出现后自动选中对应色相带（matchHslChannel 与桌面目标调整同源）。 */
+   * 结果出现后自动选中对应色相带（matchHslChannel 与桌面目标调整同源）。
+   * 调色 100% 修复：mode 扩展 'wb' = 白平衡吸管（同链路换 sample_white_balance）。 */
   const probeArmed = useHslProbeStore((s) => s.armed);
   const probeSampling = useHslProbeStore((s) => s.sampling);
   const probeResult = useHslProbeStore((s) => s.result);
+  const probeMode = useHslProbeStore((s) => s.mode);
+  const hslArmed = probeArmed && probeMode === 'hsl';
+  const wbArmed = probeArmed && probeMode === 'wb';
   useEffect(() => () => useHslProbeStore.getState().disarm(), []);
   useEffect(() => {
     if (probeResult) setBand(matchHslChannel(probeResult.hue));
   }, [probeResult]);
+
+  /* 调色 100% 修复：白平衡 Kelvin 读数——as-shot 基线 + 当前相对滑杆解析出绝对
+   * 色温（resolveWhiteBalance 与桌面同源）；无基线（部分 JPEG）时隐藏。 */
+  const asShotWb = useEditorStore((s) => s.selectedImage?.asShotWhiteBalance);
+  const kelvinNow = asShotWb
+    ? Math.round(
+        resolveWhiteBalance(asShotWb, {
+          temperature: Number(adjustments.temperature ?? 0),
+          tint: Number(adjustments.tint ?? 0),
+          whiteBalance: adjustments.whiteBalance ?? null,
+        }).temperature,
+      )
+    : null;
+  const currentProfile = adjustments.cameraProfile ?? DEFAULT_CAMERA_PROFILE_ID;
+
   const grading = adjustments.colorGrading ?? INITIAL_ADJUSTMENTS.colorGrading;
   const gradingRegionHsl = grading[gradingRegion] ?? { hue: 0, saturation: 0, luminance: 0 };
   const calibration = adjustments.colorCalibration ?? INITIAL_ADJUSTMENTS.colorCalibration;
@@ -276,13 +340,20 @@ function TonePanel() {
       red: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
     } as ParametricCurve);
   const curveSettings = adjustments.parametricCurve?.[curveChannel] ?? DEFAULT_PARAMETRIC_CURVE_SETTINGS;
-  /* 曲线通道辅助：点位序列 + 是否被修改过（激活 isDefaultParametricCurve：
-   * 未激活但已修改的通道在图上淡显，与桌面 Curves 的 inactive 通道叠加一致） */
+  const activeCurveMode = adjustments.curveMode ?? 'parametric';
+  const defaultCurves = getDefaultCurves();
+  /* 曲线通道辅助：点位序列（mode 感知：点曲线读 curves，参数化实时换算）+ 是否被
+   * 修改过（激活通道外的曲线在图上淡显，与桌面 Curves 的 inactive 通道叠加一致） */
+  const channelRawPoints = (ch: CurveChannel): Coord[] => {
+    if (activeCurveMode === 'point') return adjustments.curves?.[ch] ?? defaultCurves[ch];
+    return buildParametricPoints(adjustments.parametricCurve?.[ch] ?? DEFAULT_PARAMETRIC_CURVE_SETTINGS);
+  };
   const channelPoints = (ch: CurveChannel) =>
-    buildParametricPoints(adjustments.parametricCurve?.[ch] ?? DEFAULT_PARAMETRIC_CURVE_SETTINGS).map(
-      (p) => `${(p.x / 255) * 100},${100 - (p.y / 255) * 100}`,
-    );
-  const channelModified = (ch: CurveChannel) => !isDefaultParametricCurve(adjustments.parametricCurve?.[ch]);
+    channelRawPoints(ch).map((p) => `${(p.x / 255) * 100},${100 - (p.y / 255) * 100}`);
+  const channelModified = (ch: CurveChannel) =>
+    activeCurveMode === 'point'
+      ? channelRawPoints(ch).length > 2
+      : !isDefaultParametricCurve(adjustments.parametricCurve?.[ch]);
 
   /* 审计修复（调色）：嵌套对象 patch 一律从 store 实时读取（而非渲染闭包），
    * 消除快速拖动时两个滑杆事件落在同一次重渲染前导致彼此覆盖的竞态。 */
@@ -318,6 +389,214 @@ function TonePanel() {
   const resetCalibration = () => {
     haptic(6);
     applyPatch({ colorCalibration: { ...INITIAL_ADJUSTMENTS.colorCalibration } });
+  };
+
+  /* 调色 100% 修复：相机配置文件——与桌面 handleCameraProfileChange 同语义：
+   * 整组写受管键（中性基线 + 配置补丁，切换不残留上一档；故走 setAdjustments
+   * 绕过 applyPatch 的「等于初值即过滤」，确保显式还原中性值），并按补丁键激活
+   * owning tools；默认档清除选择。 */
+  const applyCameraProfile = (profileId: string) => {
+    haptic(6);
+    const isDefault = profileId === DEFAULT_CAMERA_PROFILE_ID;
+    const cur = useEditorStore.getState().adjustments;
+    const values = getCameraProfileValues(isDefault ? null : profileId);
+    const tools = getCameraProfileTools(isDefault ? null : profileId);
+    const activeTools = tools.reduce((acc, id) => setToolActive(acc, id, true), getActiveTools(cur));
+    setAdjustments({ ...cur, ...values, cameraProfile: isDefault ? null : profileId, activeTools });
+  };
+
+  /* ---------------- 调色 100% 修复：点曲线拖点编辑（桌面 Curves.tsx 同数学） ---------------- */
+  const curveSvgRef = useRef<SVGSVGElement | null>(null);
+  const curveDragRef = useRef<number | null>(null);
+  const curveAccRef = useRef<Coord>({ x: 0, y: 0 });
+  const curveLastPtrRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const curveLocalRef = useRef<Coord[] | null>(null);
+  const curveLpTimerRef = useRef<number | null>(null);
+  const curveLpStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [curveDragIndex, setCurveDragIndex] = useState<number | null>(null);
+
+  /** 点曲线写入：每次事件从 store 实时读（嵌套 patch 竞态同源修复） */
+  const writeCurvePoints = (pts: Coord[]) => {
+    const fresh = useEditorStore.getState().adjustments;
+    applyPatch({ curveMode: 'point', curves: { ...(fresh.curves ?? {}), [curveChannel]: pts } });
+  };
+
+  const endCurveDrag = () => {
+    curveDragRef.current = null;
+    curveLocalRef.current = null;
+    if (curveLpTimerRef.current !== null) {
+      window.clearTimeout(curveLpTimerRef.current);
+      curveLpTimerRef.current = null;
+    }
+    setCurveDragIndex(null);
+  };
+
+  /** 删除非端点控制点（触屏等价于桌面右键菜单删除） */
+  const removeCurvePoint = (index: number) => {
+    const pts = channelRawPoints(curveChannel);
+    if (index <= 0 || index >= pts.length - 1) return;
+    haptic(8);
+    writeCurvePoints(pts.filter((_, i) => i !== index));
+  };
+
+  /** 拖拽中的窗口级 pointermove/up（桌面同构）：点位累积钳制 + 邻点 x 间隔约束 + 0/255 吸附 */
+  useEffect(() => {
+    if (curveDragIndex === null) return;
+    const handleMove = (e: PointerEvent) => {
+      const index = curveDragRef.current;
+      const pts = curveLocalRef.current;
+      const svg = curveSvgRef.current;
+      if (index === null || !pts || !svg) return;
+      if (
+        curveLpTimerRef.current !== null &&
+        Math.hypot(e.clientX - curveLpStartRef.current.x, e.clientY - curveLpStartRef.current.y) > 8
+      ) {
+        window.clearTimeout(curveLpTimerRef.current);
+        curveLpTimerRef.current = null;
+      }
+      const rect = svg.getBoundingClientRect();
+      const dx = ((e.clientX - curveLastPtrRef.current.x) / rect.width) * 255;
+      const dy = (-(e.clientY - curveLastPtrRef.current.y) / rect.height) * 255;
+      curveLastPtrRef.current = { x: e.clientX, y: e.clientY };
+      curveAccRef.current = {
+        x: Math.max(0, Math.min(255, curveAccRef.current.x + dx)),
+        y: Math.max(0, Math.min(255, curveAccRef.current.y + dy)),
+      };
+      const minX = index === 0 ? 0 : pts[index - 1].x + 0.01;
+      const maxX = index === pts.length - 1 ? 255 : pts[index + 1].x - 0.01;
+      let x = Math.max(minX, Math.min(maxX, curveAccRef.current.x));
+      if (x < 5) x = 0;
+      if (x > 255 - 5) x = 255;
+      x = Math.max(minX, Math.min(maxX, x));
+      const next = [...pts];
+      next[index] = { x, y: curveAccRef.current.y };
+      curveLocalRef.current = next;
+      const fresh = useEditorStore.getState().adjustments;
+      applyPatch({ curves: { ...(fresh.curves ?? {}), [curveChannel]: next } });
+    };
+    const handleUp = () => endCurveDrag();
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+  }, [curveDragIndex, curveChannel, applyPatch]);
+  useEffect(
+    () => () => {
+      if (curveLpTimerRef.current !== null) window.clearTimeout(curveLpTimerRef.current);
+    },
+    [],
+  );
+
+  const onCurveSvgPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (activeCurveMode !== 'point') return;
+    const svg = curveSvgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const pts = channelRawPoints(curveChannel);
+    let nearest = -1;
+    let nearestDist = Infinity;
+    pts.forEach((p, i) => {
+      const px = rect.left + (p.x / 255) * rect.width;
+      const py = rect.top + ((255 - p.y) / 255) * rect.height;
+      const d = Math.hypot(e.clientX - px, e.clientY - py);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = i;
+      }
+    });
+    let startIndex: number;
+    let startPts = pts;
+    if (nearest !== -1 && nearestDist <= CURVE_POINT_HIT_PX) {
+      startIndex = nearest;
+    } else {
+      /* 空白处单击 = 新增控制点（排序插入；16 点上限 / 最小 x 间隔与桌面一致） */
+      const x = Math.max(0, Math.min(255, ((e.clientX - rect.left) / rect.width) * 255));
+      const y = Math.max(0, Math.min(255, 255 - ((e.clientY - rect.top) / rect.height) * 255));
+      if (pts.length >= MAX_CURVE_POINTS) return;
+      if (pts.some((p) => Math.abs(p.x - x) < MIN_POINT_GAP_X)) return;
+      startPts = [...pts, { x, y }].sort((a, b) => a.x - b.x);
+      startIndex = startPts.findIndex((p) => p.x === x && p.y === y);
+      haptic(6);
+      writeCurvePoints(startPts);
+    }
+    curveLastPtrRef.current = { x: e.clientX, y: e.clientY };
+    curveAccRef.current = { ...startPts[startIndex] };
+    curveLocalRef.current = startPts;
+    curveDragRef.current = startIndex;
+    setCurveDragIndex(startIndex);
+    /* 长按删除计时（移动即取消）：仅非端点 */
+    if (startIndex > 0 && startIndex < startPts.length - 1) {
+      curveLpStartRef.current = { x: e.clientX, y: e.clientY };
+      if (curveLpTimerRef.current !== null) window.clearTimeout(curveLpTimerRef.current);
+      curveLpTimerRef.current = window.setTimeout(() => {
+        removeCurvePoint(curveDragRef.current ?? -1);
+        endCurveDrag();
+      }, CURVE_LONGPRESS_MS);
+    }
+  };
+
+  /* 曲线模式切换（与桌面 Curves.handleToggleMode 同语义：切参数化时把当前点曲线
+   * 存入 pointCurves；切回点模式恢复上次点曲线，双模式互不覆盖） */
+  const setCurveMode = (mode: 'point' | 'parametric') => {
+    if (mode === activeCurveMode) return;
+    haptic(6);
+    endCurveDrag();
+    const fresh = useEditorStore.getState().adjustments;
+    if (mode === 'parametric') {
+      const pC = fresh.parametricCurve ?? parametricBase;
+      applyPatch({
+        curveMode: 'parametric',
+        pointCurves: fresh.curves,
+        curves: {
+          luma: buildParametricPoints(pC.luma),
+          red: buildParametricPoints(pC.red),
+          green: buildParametricPoints(pC.green),
+          blue: buildParametricPoints(pC.blue),
+        },
+      });
+    } else {
+      applyPatch({ curveMode: 'point', curves: fresh.pointCurves ?? getDefaultCurves() });
+    }
+  };
+
+  /* 通道曲线复制/粘贴（模块级剪贴板，与桌面同形态；点模式附「从参数曲线粘贴」） */
+  const copyCurveChannel = () => {
+    haptic(5);
+    if (activeCurveMode === 'point') {
+      pointCurveClipboard = channelRawPoints(curveChannel).map((p) => ({ ...p }));
+    } else {
+      parametricCurveClipboard = {
+        ...(adjustments.parametricCurve?.[curveChannel] ?? DEFAULT_PARAMETRIC_CURVE_SETTINGS),
+      };
+    }
+  };
+  const pasteCurveChannel = () => {
+    if (activeCurveMode === 'point') {
+      if (!pointCurveClipboard) return;
+      haptic(5);
+      writeCurvePoints(pointCurveClipboard.slice(0, MAX_CURVE_POINTS).map((p) => ({ ...p })));
+    } else {
+      if (!parametricCurveClipboard) return;
+      haptic(5);
+      const fresh = useEditorStore.getState().adjustments;
+      applyPatch({
+        parametricCurve: {
+          ...(fresh.parametricCurve ?? parametricBase),
+          [curveChannel]: { ...parametricCurveClipboard },
+        },
+        curveMode: 'parametric',
+        curves: { ...(fresh.curves ?? {}), [curveChannel]: buildParametricPoints(parametricCurveClipboard) },
+      });
+    }
+  };
+  const pasteCurveFromParametric = () => {
+    if (activeCurveMode !== 'point' || !parametricCurveClipboard) return;
+    haptic(5);
+    writeCurvePoints(buildParametricPoints(parametricCurveClipboard));
   };
 
   /* 色彩匹配（AI 追色）：拾取样片（可多选）→ ComputeColorMatch → 合并
@@ -518,7 +797,17 @@ function TonePanel() {
 
   const resetCurve = () => {
     haptic(6);
+    endCurveDrag();
     const fresh = useEditorStore.getState().adjustments;
+    if (activeCurveMode === 'point') {
+      /* 点模式：恢复该通道默认对角线（与桌面双击重置同语义） */
+      const defaults = getDefaultCurves();
+      applyPatch({
+        curveMode: 'point',
+        curves: { ...(fresh.curves ?? {}), [curveChannel]: defaults[curveChannel].map((p) => ({ ...p })) },
+      });
+      return;
+    }
     applyPatch({
       parametricCurve: {
         ...(fresh.parametricCurve ?? parametricBase),
@@ -616,11 +905,55 @@ function TonePanel() {
             defaultValue={0}
             onChange={(v) => applyPatch({ blacks: v })}
           />
+
+          {/* 调色 100% 修复：色调映射器 ×4（与桌面 Basic 面板同源；toneMapper 由后端
+              无条件消费，AgX/ACES 电影感、PBR Neutral 高动态保护一键切换） */}
+          <CxSubSection labelKey="adjustments.basic.toneMapper">
+            <div className="cx-hsl-bands">
+              {TONE_MAPPERS.map((m) => {
+                const active = (adjustments.toneMapper || 'basic') === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    className={`cx-hsl-band${active ? ' active' : ''}`}
+                    title={t(m.descKey)}
+                    aria-pressed={active}
+                    onClick={() => {
+                      haptic(6);
+                      applyPatch({ toneMapper: m.id });
+                    }}
+                  >
+                    <span className="cx-hswatch" />
+                    {t(m.labelKey)}
+                  </button>
+                );
+              })}
+            </div>
+          </CxSubSection>
         </>
       )}
 
       {tab === 'color' && (
         <>
+          {/* 调色 100% 修复：白平衡吸管——arm 后单击预览取样中性灰，反解色温/色调
+              （sample_white_balance 与桌面同命令；P1-3 探针同链路 wb 模式） */}
+          <div className="cx-hsl-title-row">
+            <div className="cx-hsl-title">{t('adjustments.color.whiteBalance')}</div>
+            <button
+              className={`cx-probe-btn${wbArmed ? ' is-armed' : ''}`}
+              onClick={() => {
+                haptic(6);
+                if (wbArmed) useHslProbeStore.getState().disarm();
+                else useHslProbeStore.getState().arm('wb');
+              }}
+              disabled={probeSampling}
+              aria-pressed={wbArmed}
+              title={t('adjustments.color.wbPickerTooltip')}
+            >
+              {probeSampling && wbArmed ? <Loader2 size={13} className="animate-spin" /> : <Pipette size={13} />}
+              {wbArmed ? t('crystal.tone.probeArmed') : t('adjustments.color.wbPickerTooltip')}
+            </button>
+          </div>
           <CxSliderRow
             label={t('crystal.tone.temperature')}
             min={-100}
@@ -630,6 +963,12 @@ function TonePanel() {
             defaultValue={0}
             onChange={(v) => applyPatch({ temperature: v })}
           />
+          {/* Kelvin 读数：as-shot 基线 + 当前相对滑杆解析出的绝对色温 */}
+          {kelvinNow !== null && (
+            <div className="text-[10px] cx-text-dim -mt-1" title={t('adjustments.color.kelvinModeTooltip')}>
+              ≈ {kelvinNow.toLocaleString()} K
+            </div>
+          )}
           <CxSliderRow
             label={t('crystal.tone.tint')}
             min={-100}
@@ -662,20 +1001,20 @@ function TonePanel() {
             <div className="cx-hsl-title-row">
               <div className="cx-hsl-title">{t('crystal.tone.hslTitle')}</div>
               <button
-                className={`cx-probe-btn${probeArmed ? ' is-armed' : ''}`}
+                className={`cx-probe-btn${hslArmed ? ' is-armed' : ''}`}
                 onClick={() => {
                   haptic(6);
-                  if (probeArmed) {
+                  if (hslArmed) {
                     useHslProbeStore.getState().disarm();
                   } else {
-                    useHslProbeStore.getState().arm();
+                    useHslProbeStore.getState().arm('hsl');
                   }
                 }}
                 disabled={probeSampling}
-                aria-pressed={probeArmed}
+                aria-pressed={hslArmed}
               >
-                {probeSampling ? <Loader2 size={13} className="animate-spin" /> : <Pipette size={13} />}
-                {probeArmed ? t('crystal.tone.probeArmed') : t('crystal.tone.probe')}
+                {probeSampling && hslArmed ? <Loader2 size={13} className="animate-spin" /> : <Pipette size={13} />}
+                {hslArmed ? t('crystal.tone.probeArmed') : t('crystal.tone.probe')}
               </button>
             </div>
             {probeResult && (
@@ -971,6 +1310,27 @@ function TonePanel() {
               {t('adjustments.basic.reset')}
             </button>
           </CxSubSection>
+
+          {/* 调色 100% 修复：相机配置文件——整组写受管键（校准/饱和/鲜艳/HSL），
+              与桌面 handleCameraProfileChange 同语义，切换不残留上一档 */}
+          <CxSubSection labelKey="adjustments.color.cameraProfile">
+            <div className="cx-hsl-bands">
+              {CAMERA_PROFILE_CHIPS.map((p) => {
+                const active = currentProfile === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    className={`cx-hsl-band${active ? ' active' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => applyCameraProfile(p.id)}
+                  >
+                    <span className="cx-hswatch" />
+                    {p.name ?? t('adjustments.color.profileDefault')}
+                  </button>
+                );
+              })}
+            </div>
+          </CxSubSection>
         </>
       )}
 
@@ -984,6 +1344,7 @@ function TonePanel() {
                 style={{ '--band-color': ch.swatch } as React.CSSProperties}
                 onClick={() => {
                   haptic(6);
+                  endCurveDrag();
                   setCurveChannel(ch.id);
                 }}
                 aria-pressed={curveChannel === ch.id}
@@ -993,8 +1354,39 @@ function TonePanel() {
               </button>
             ))}
           </div>
+
+          {/* 调色 100% 修复：参数/点双模式（与桌面 Curves.handleToggleMode 同语义，
+              pointCurves 双向保护互不覆盖） */}
+          <div className="cx-hsl-bands">
+            <button
+              className={`cx-chip${activeCurveMode === 'parametric' ? ' is-active' : ''}`}
+              aria-pressed={activeCurveMode === 'parametric'}
+              onClick={() => setCurveMode('parametric')}
+            >
+              {t('adjustments.curves.parametricCurve')}
+            </button>
+            <button
+              className={`cx-chip${activeCurveMode === 'point' ? ' is-active' : ''}`}
+              aria-pressed={activeCurveMode === 'point'}
+              onClick={() => setCurveMode('point')}
+            >
+              {t('adjustments.curves.pointCurve')}
+            </button>
+          </div>
+
           <div className="cx-curve-card">
-            <svg className="cx-curve-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+            <svg
+              ref={curveSvgRef}
+              className="cx-curve-svg"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label={t('adjustments.curves.channelTitle', {
+                channel: t(`adjustments.curves.channels.${curveChannel}`),
+              })}
+              style={{ touchAction: activeCurveMode === 'point' ? 'none' : undefined }}
+              onPointerDown={onCurveSvgPointerDown}
+            >
               <line
                 x1="0"
                 y1="100"
@@ -1023,66 +1415,128 @@ function TonePanel() {
                 vectorEffect="non-scaling-stroke"
                 points={channelPoints(curveChannel).join(' ')}
               />
+              {/* 点模式控制点：可拖动（长按删除非端点） */}
+              {activeCurveMode === 'point' &&
+                channelRawPoints(curveChannel).map((p, i) => (
+                  <circle
+                    key={`${curveChannel}-${i}`}
+                    cx={(p.x / 255) * 100}
+                    cy={100 - (p.y / 255) * 100}
+                    r={curveDragIndex === i ? 2.6 : 1.9}
+                    fill="#ffffff"
+                    stroke={CURVE_CHANNELS.find((ch) => ch.id === curveChannel)?.swatch ?? 'var(--color-accent)'}
+                    strokeWidth="0.8"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ))}
             </svg>
             <button className="cx-curve-reset" onClick={resetCurve}>
               <RotateCcw size={12} />
               {t('crystal.tone.curveReset')}
             </button>
           </div>
-          <CxSliderRow
-            label={t('crystal.tone.curveDarks')}
-            min={-100}
-            max={100}
-            step={1}
-            value={Number(curveSettings.darks ?? 0)}
-            defaultValue={0}
-            onChange={(v) => setParametric('darks', v)}
-          />
-          <CxSliderRow
-            label={t('crystal.tone.curveShadows')}
-            min={-100}
-            max={100}
-            step={1}
-            value={Number(curveSettings.shadows ?? 0)}
-            defaultValue={0}
-            onChange={(v) => setParametric('shadows', v)}
-          />
-          <CxSliderRow
-            label={t('crystal.tone.curveHighlights')}
-            min={-100}
-            max={100}
-            step={1}
-            value={Number(curveSettings.highlights ?? 0)}
-            defaultValue={0}
-            onChange={(v) => setParametric('highlights', v)}
-          />
-          <CxSliderRow
-            label={t('crystal.tone.curveLights')}
-            min={-100}
-            max={100}
-            step={1}
-            value={Number(curveSettings.lights ?? 0)}
-            defaultValue={0}
-            onChange={(v) => setParametric('lights', v)}
-          />
-          <CxSliderRow
-            label={t('crystal.tone.curveBlack')}
-            min={0}
-            max={100}
-            step={1}
-            value={Number(curveSettings.blackLevel ?? 0)}
-            defaultValue={0}
-            onChange={(v) => setParametric('blackLevel', v)}
-          />
-          <CxSliderRow
-            label={t('crystal.tone.curveWhite')}
-            min={-100}
-            max={0}
-            step={1}
-            value={Number(curveSettings.whiteLevel ?? 0)}
-            defaultValue={0}
-            onChange={(v) => setParametric('whiteLevel', v)}
-          />
+
+          {/* 点模式操作提示 + 通道复制/粘贴（剪贴板为模块级变量，与桌面同形态） */}
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span className="text-[10px] cx-text-dim flex-1 min-w-0 truncate">
+              {activeCurveMode === 'point' ? t('crystal.tone.pointCurveHint') : ''}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                className="cx-chip"
+                aria-label={
+                  activeCurveMode === 'point'
+                    ? t('adjustments.curves.copyPoint', { channel: t(`adjustments.curves.channels.${curveChannel}`) })
+                    : t('adjustments.curves.copyParametric', {
+                        channel: t(`adjustments.curves.channels.${curveChannel}`),
+                      })
+                }
+                onClick={copyCurveChannel}
+              >
+                <Copy size={11} />
+              </button>
+              <button
+                className="cx-chip"
+                aria-label={
+                  activeCurveMode === 'point'
+                    ? t('adjustments.curves.pastePoint', { channel: t(`adjustments.curves.channels.${curveChannel}`) })
+                    : t('adjustments.curves.pasteParametric')
+                }
+                onClick={pasteCurveChannel}
+              >
+                <ClipboardPaste size={11} />
+              </button>
+              {activeCurveMode === 'point' && (
+                <button
+                  className="cx-chip"
+                  aria-label={t('adjustments.curves.pasteFromParametric')}
+                  title={t('adjustments.curves.pasteFromParametric')}
+                  onClick={pasteCurveFromParametric}
+                >
+                  <CopyPlus size={11} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {activeCurveMode === 'parametric' && (
+            <>
+              <CxSliderRow
+                label={t('crystal.tone.curveDarks')}
+                min={-100}
+                max={100}
+                step={1}
+                value={Number(curveSettings.darks ?? 0)}
+                defaultValue={0}
+                onChange={(v) => setParametric('darks', v)}
+              />
+              <CxSliderRow
+                label={t('crystal.tone.curveShadows')}
+                min={-100}
+                max={100}
+                step={1}
+                value={Number(curveSettings.shadows ?? 0)}
+                defaultValue={0}
+                onChange={(v) => setParametric('shadows', v)}
+              />
+              <CxSliderRow
+                label={t('crystal.tone.curveHighlights')}
+                min={-100}
+                max={100}
+                step={1}
+                value={Number(curveSettings.highlights ?? 0)}
+                defaultValue={0}
+                onChange={(v) => setParametric('highlights', v)}
+              />
+              <CxSliderRow
+                label={t('crystal.tone.curveLights')}
+                min={-100}
+                max={100}
+                step={1}
+                value={Number(curveSettings.lights ?? 0)}
+                defaultValue={0}
+                onChange={(v) => setParametric('lights', v)}
+              />
+              <CxSliderRow
+                label={t('crystal.tone.curveBlack')}
+                min={0}
+                max={100}
+                step={1}
+                value={Number(curveSettings.blackLevel ?? 0)}
+                defaultValue={0}
+                onChange={(v) => setParametric('blackLevel', v)}
+              />
+              <CxSliderRow
+                label={t('crystal.tone.curveWhite')}
+                min={-100}
+                max={0}
+                step={1}
+                value={Number(curveSettings.whiteLevel ?? 0)}
+                defaultValue={0}
+                onChange={(v) => setParametric('whiteLevel', v)}
+              />
+            </>
+          )}
         </>
       )}
     </PanelShell>

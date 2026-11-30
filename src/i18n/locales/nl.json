@@ -774,6 +774,7 @@
       },
       "probe": "Pipet",
       "probeArmed": "Tik op de voorbeeldweergave om te samplen",
+      "pointCurveHint": "Tik om toe te voegen \u00b7 sleep om aan te passen \u00b7 houd lang ingedrukt om te verwijderen",
       "saturation": "Verzadiging",
       "shadows": "Schaduwen",
       "tabColor": "Kleur",

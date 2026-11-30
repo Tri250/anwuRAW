@@ -796,6 +796,7 @@
       },
       "probe": "Comptagotes",
       "probeArmed": "Toca la previsualització per mostrejar",
+      "pointCurveHint": "Toca per afegir · arrossega per ajustar · mantén premut per suprimir un punt",
       "saturation": "Saturació",
       "shadows": "Ombres",
       "tabColor": "Color",

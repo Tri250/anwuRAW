@@ -777,6 +777,7 @@
       },
       "probe": "Sample",
       "probeArmed": "Tap preview to sample",
+      "pointCurveHint": "Tap to add \u00b7 drag to adjust \u00b7 long-press to remove a point",
       "saturation": "Saturation",
       "shadows": "Shadows",
       "tabColor": "Color",

@@ -772,6 +772,7 @@
       },
       "probe": "取样",
       "probeArmed": "点击预览取样",
+      "pointCurveHint": "点按添加 · 拖动调整 · 长按删除控制点",
       "saturation": "饱和度",
       "shadows": "阴影",
       "tabColor": "颜色",

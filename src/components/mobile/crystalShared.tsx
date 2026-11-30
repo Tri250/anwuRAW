@@ -60,7 +60,11 @@ export const useImmersiveCropStore = create<ImmersiveCropState>()((set, get) => 
  * tone 面板 arm → CrystalPreview 下一次单击取样（后端 sample_point_color 做
  * 裁剪/翻转/方向逆映射）→ 结果写回 store，tone 面板显示色板并自动选中
  * 对应色相带。一次性模式：取样完成或换图即解除。
+ * mode 扩展（调色 100% 修复）：'wb' = 白平衡吸管——同一条单击取样链路，
+ * 后端改走 sample_white_balance（小方域中性灰推导 Kelvin/色调），预览侧
+ * 直接写回 temperature/tint 相对滑杆（与桌面 ImageCanvas.applyWbPick 同语义）。
  * ------------------------------------------------------------------------ */
+export type HslProbeMode = 'hsl' | 'wb';
 export interface HslProbeResult {
   r: number;
   g: number;
@@ -73,8 +77,9 @@ export interface HslProbeResult {
 interface HslProbeState {
   armed: boolean;
   sampling: boolean;
+  mode: HslProbeMode;
   result: HslProbeResult | null;
-  arm: () => void;
+  arm: (mode?: HslProbeMode) => void;
   disarm: () => void;
   setSampling: (v: boolean) => void;
   setResult: (r: HslProbeResult | null) => void;
@@ -83,8 +88,9 @@ interface HslProbeState {
 export const useHslProbeStore = create<HslProbeState>()((set) => ({
   armed: false,
   sampling: false,
+  mode: 'hsl',
   result: null,
-  arm: () => set({ armed: true, result: null }),
+  arm: (mode = 'hsl') => set({ armed: true, result: null, mode }),
   disarm: () => set({ armed: false, sampling: false }),
   setSampling: (v) => set({ sampling: v }),
   setResult: (r) => set({ result: r }),
