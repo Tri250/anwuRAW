@@ -948,9 +948,14 @@ export default function CrystalPreview({
     [compareZoomAt],
   );
 
+  // 设置域修复：消费「中性灰画布」设置——与桌面 Editor（bg-[#808080]）同语义，
+  // 供编辑对比时获得中性参照背景；默认仍用 cx-preview 主题背景。
+  const neutralGrey = useSettingsStore((s) => s.appSettings?.editorNeutralGreyBg ?? false);
+
   return (
     <div
       className="cx-preview"
+      style={neutralGrey ? { background: '#808080' } : undefined}
       ref={containerRef}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

@@ -60,6 +60,7 @@ import {
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 import { useOsPlatform } from '../../hooks/useOsPlatform';
+import { pushExitLayer, removeExitLayer } from '../../utils/androidBackRegistry';
 import { useCloudUsage } from '../../hooks/useCloudUsage';
 import { open } from '@tauri-apps/plugin-shell';
 import ImmichSettings from '../immich/ImmichSettings';
@@ -973,9 +974,12 @@ export default function SettingsPanel({
     () => [
       { id: 'general', label: t('settings.categories.general'), icon: SlidersHorizontal },
       { id: 'processing', label: t('settings.categories.processing'), icon: Cpu },
-      { id: 'shortcuts', label: t('settings.categories.shortcuts'), icon: Keyboard },
+      // 设置域修复（Android）：快捷键为桌面键盘专有，触屏设备无实效，隐藏分区入口。
+      ...(osPlatform !== 'android'
+        ? [{ id: 'shortcuts', label: t('settings.categories.shortcuts'), icon: Keyboard }]
+        : []),
     ],
-    [t],
+    [t, osPlatform],
   );
 
   const exportWorkerThreadOptions = useMemo<OptionItem<number>[]>(
@@ -1318,6 +1322,16 @@ export default function SettingsPanel({
   );
   const isKeybindSearchActive = keybindQuery.length > 0;
 
+  // 设置域修复（Android）：面板以条件挂载方式打开（isSettingsOpen），
+  // 注册退出层让系统返回键/手势直接关闭面板（栈顶优先），关闭即自动注销。
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+  useEffect(() => {
+    const handler = () => onBackRef.current();
+    pushExitLayer(handler);
+    return () => removeExitLayer(handler);
+  }, []);
+
   return (
     <>
       <ConfirmModal {...confirmModalState} onClose={closeConfirmModal} />
@@ -1476,17 +1490,21 @@ export default function SettingsPanel({
                         </AnimatePresence>
                       </div>
 
-                      <SettingItem
-                        label={t('settings.general.folderImageCounts')}
-                        description={t('settings.general.folderImageCountsDesc')}
-                      >
-                        <Switch
-                          checked={appSettings?.enableFolderImageCounts ?? false}
-                          id="folder-image-counts-toggle"
-                          label={t('settings.general.showImageCounts')}
-                          onChange={(checked) => onSettingsChange({ ...appSettings, enableFolderImageCounts: checked })}
-                        />
-                      </SettingItem>
+                      {/* 设置域修复（Android）：文件夹计数消费于桌面侧栏文件夹树，
+                          Android 图库无侧栏，开关无实效，隐藏。 */}
+                      {osPlatform !== 'android' && (
+                        <SettingItem
+                          label={t('settings.general.folderImageCounts')}
+                          description={t('settings.general.folderImageCountsDesc')}
+                        >
+                          <Switch
+                            checked={appSettings?.enableFolderImageCounts ?? false}
+                            id="folder-image-counts-toggle"
+                            label={t('settings.general.showImageCounts')}
+                            onChange={(checked) => onSettingsChange({ ...appSettings, enableFolderImageCounts: checked })}
+                          />
+                        </SettingItem>
+                      )}
 
                       <SettingItem
                         label={t('settings.general.neutralGreyCanvas')}
@@ -1512,29 +1530,36 @@ export default function SettingsPanel({
                         />
                       </SettingItem>
 
-                      <SettingItem
-                        label={t('settings.general.focusMode')}
-                        description={t('settings.general.focusModeDesc')}
-                      >
-                        <Switch
-                          checked={appSettings?.enableFocusMode ?? false}
-                          id="focus-mode-toggle"
-                          label={t('settings.general.enableFocusMode')}
-                          onChange={(checked) => onSettingsChange({ ...appSettings, enableFocusMode: checked })}
-                        />
-                      </SettingItem>
+                      {/* 设置域修复（Android）：专注模式 / 工具专注模式为桌面编辑器
+                          行为（快捷键触发 / 调整面板折叠逻辑），移动壳编辑域不消费，
+                          Android 隐藏避免「改了没反应」。 */}
+                      {osPlatform !== 'android' && (
+                        <>
+                          <SettingItem
+                            label={t('settings.general.focusMode')}
+                            description={t('settings.general.focusModeDesc')}
+                          >
+                            <Switch
+                              checked={appSettings?.enableFocusMode ?? false}
+                              id="focus-mode-toggle"
+                              label={t('settings.general.enableFocusMode')}
+                              onChange={(checked) => onSettingsChange({ ...appSettings, enableFocusMode: checked })}
+                            />
+                          </SettingItem>
 
-                      <SettingItem
-                        label={t('settings.general.toolFocusMode')}
-                        description={t('settings.general.toolFocusModeDesc')}
-                      >
-                        <Switch
-                          checked={appSettings?.enableToolFocusMode ?? false}
-                          id="tool-focus-mode-toggle"
-                          label={t('settings.general.enableToolFocusMode')}
-                          onChange={(checked) => onSettingsChange({ ...appSettings, enableToolFocusMode: checked })}
-                        />
-                      </SettingItem>
+                          <SettingItem
+                            label={t('settings.general.toolFocusMode')}
+                            description={t('settings.general.toolFocusModeDesc')}
+                          >
+                            <Switch
+                              checked={appSettings?.enableToolFocusMode ?? false}
+                              id="tool-focus-mode-toggle"
+                              label={t('settings.general.enableToolFocusMode')}
+                              onChange={(checked) => onSettingsChange({ ...appSettings, enableToolFocusMode: checked })}
+                            />
+                          </SettingItem>
+                        </>
+                      )}
 
                       <SettingItem label={t('settings.general.font')} description={t('settings.general.fontDesc')}>
                         <Dropdown
@@ -2791,7 +2816,7 @@ export default function SettingsPanel({
                 </motion.div>
               )}
 
-              {activeCategory === 'shortcuts' && (
+              {activeCategory === 'shortcuts' && osPlatform !== 'android' && (
                 <motion.div
                   key="shortcuts"
                   initial={{ opacity: 0, x: 10 }}

@@ -424,7 +424,7 @@ export default function MainLibrary(props: MainLibraryProps) {
               <div className="absolute inset-0 bg-bg-secondary/90"></div>
             </div>
 
-            <div className="w-full h-full flex flex-col p-8 lg:p-16 overflow-y-auto custom-scrollbar relative z-10">
+            <div className="w-full h-full flex flex-col p-4 sm:p-8 lg:p-16 overflow-y-auto custom-scrollbar relative z-10">
               {isSettingsOpen && props.appSettings ? (
                 <SettingsPanel
                   appSettings={props.appSettings}
