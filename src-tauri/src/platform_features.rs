@@ -1143,7 +1143,7 @@ fn run_upscale_export_lanczos(
             .and_then(|n| n.to_str())
             .ok_or("Missing Android upscale export file name")?
             .to_string();
-        crate::export_processing::save_image_bytes_to_android_gallery(
+        crate::android_integration::save_image_bytes_to_android_gallery(
             &file_name,
             crate::export_processing::mime_type_for_extension(&out_ext),
             &bytes,
