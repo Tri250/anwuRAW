@@ -628,6 +628,19 @@ pub fn save_image_bytes_to_android_gallery(
     )
 }
 
+/// 按输出文件名推断 MediaStore MIME（合并类产物：PNG / TIFF / JPEG）。
+#[cfg(target_os = "android")]
+pub fn image_mime_for_file_name(file_name: &str) -> &'static str {
+    let lower = file_name.to_lowercase();
+    if lower.ends_with(".png") {
+        "image/png"
+    } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+        "image/jpeg"
+    } else {
+        "image/tiff"
+    }
+}
+
 #[cfg(target_os = "android")]
 pub fn save_file_bytes_to_android_downloads(
     file_name: &str,

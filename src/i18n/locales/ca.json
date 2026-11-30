@@ -1865,6 +1865,7 @@
       },
       "selectAll": "Seleccionar-ho tot",
       "selectItems": "Seleccionar elements",
+      "selectionHint": "Mantén premuda una foto per obrir el menú d’accions (eficiència, combinació, etc.)",
       "title": "Biblioteca",
       "viewOptions": {
         "currentFolder": "Carpeta actual",

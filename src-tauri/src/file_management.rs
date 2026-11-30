@@ -480,6 +480,22 @@ pub fn parse_virtual_path(virtual_path: &str) -> (PathBuf, PathBuf) {
 
     let sidecar_path = source_path.with_file_name(sidecar_filename);
     (source_path, sidecar_path)
+
+}
+
+/// 合并类管线（HDR / 全景 / 焦距堆栈）共用的源图读取：
+/// Android 上 `content://` 源（SAF 导入）走 SAF InputStream 读字节，
+/// 其余平台与本地路径直读文件。与导出链路 read_android_content_uri 同源。
+pub fn read_merge_input_bytes(path_str: &str) -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "android")]
+    {
+        if path_str.starts_with("content:") {
+            return crate::android_integration::read_android_content_uri(path_str)
+                .map_err(|e| format!("Failed to read {}: {}", path_str, e));
+        }
+    }
+    let _ = path_str;
+    std::fs::read(path_str).map_err(|e| format!("Failed to read image {}: {}", path_str, e))
 }
 
 #[tauri::command]

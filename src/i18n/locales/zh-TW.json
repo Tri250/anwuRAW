@@ -1847,6 +1847,7 @@
       },
       "selectAll": "全選",
       "selectItems": "選擇項目",
+      "selectionHint": "長按照片可開啟操作選單（效率 / 合併等）",
       "title": "相簿",
       "viewOptions": {
         "currentFolder": "當前資料夾",

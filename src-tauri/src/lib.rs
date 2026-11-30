@@ -1898,6 +1898,7 @@ async fn save_hdr(
     })?;
 
     let (first_path, _) = parse_virtual_path(&first_path_str);
+    #[cfg(not(target_os = "android"))]
     let parent_dir = first_path
         .parent()
         .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
@@ -1924,34 +1925,76 @@ async fn save_hdr(
         )
     };
 
-    let output_path = parent_dir.join(output_filename);
-
-    image_to_save
-        .save(&output_path)
-        .map_err(|e| format!("Failed to save hdr image: {}", e))?;
-
-    let (real_path, _) = crate::file_management::parse_virtual_path(&first_path_str);
-    let _ =
-        crate::exif_processing::write_rrexif_sidecar(&real_path.to_string_lossy(), &output_path);
-
-    // P0-4: also emit an Ultra HDR-style JPEG (SDR base + gain map) whenever
-    // the merged HDR result is float data. Best-effort: the primary save has
-    // already succeeded, so failures here only log.
-    if let Some(hdr_f32) = hdr_f32_snapshot {
-        let ultra_hdr_path = parent_dir.join(format!("{}_Hdr_UltraHDR.jpg", stem));
-        match crate::hdr_gainmap::encode_ultra_hdr_jpeg(&hdr_f32, 0.0, 92) {
-            Ok(bytes) => {
-                if let Err(e) = fs::write(&ultra_hdr_path, &bytes) {
-                    log::warn!("Ultra HDR JPEG write failed: {}", e);
-                } else {
-                    log::info!("Wrote Ultra HDR JPEG: {}", ultra_hdr_path.display());
+    // Android：HDR 结果编码后经 MediaStore 落相册（Pictures/Crystal）；浮点
+    // 结果额外产出 UltraHDR JPEG（SDR 基底 + gain map）同相册落盘。SAF
+    // content:// 源的 parent_dir 为伪路径直写必败；sidecar 同步跳过。
+    #[cfg(target_os = "android")]
+    {
+        let mut buf = Cursor::new(Vec::new());
+        let fmt = if output_filename.ends_with(".png") {
+            ImageFormat::Png
+        } else {
+            ImageFormat::Tiff
+        };
+        image_to_save
+            .write_to(&mut buf, fmt)
+            .map_err(|e| format!("Failed to encode hdr image: {}", e))?;
+        crate::android_integration::save_image_bytes_to_android_gallery(
+            &output_filename,
+            crate::android_integration::image_mime_for_file_name(&output_filename),
+            buf.get_ref(),
+        )?;
+        if let Some(hdr_f32) = hdr_f32_snapshot {
+            match crate::hdr_gainmap::encode_ultra_hdr_jpeg(&hdr_f32, 0.0, 92) {
+                Ok(bytes) => {
+                    let ultra_hdr_name = format!("{}_Hdr_UltraHDR.jpg", stem);
+                    if let Err(e) = crate::android_integration::save_image_bytes_to_android_gallery(
+                        &ultra_hdr_name,
+                        "image/jpeg",
+                        &bytes,
+                    ) {
+                        log::warn!("Ultra HDR JPEG gallery save failed: {}", e);
+                    }
                 }
+                Err(e) => log::warn!("Ultra HDR JPEG encode failed: {}", e),
             }
-            Err(e) => log::warn!("Ultra HDR JPEG encode failed: {}", e),
         }
+        return Ok(format!("Pictures/Crystal/{}", output_filename));
     }
 
-    Ok(output_path.to_string_lossy().to_string())
+    #[cfg(not(target_os = "android"))]
+    {
+        let output_path = parent_dir.join(&output_filename);
+
+        image_to_save
+            .save(&output_path)
+            .map_err(|e| format!("Failed to save hdr image: {}", e))?;
+
+        let (real_path, _) = crate::file_management::parse_virtual_path(&first_path_str);
+        let _ = crate::exif_processing::write_rrexif_sidecar(
+            &real_path.to_string_lossy(),
+            &output_path,
+        );
+
+        // P0-4: also emit an Ultra HDR-style JPEG (SDR base + gain map) whenever
+        // the merged HDR result is float data. Best-effort: the primary save has
+        // already succeeded, so failures here only log.
+        if let Some(hdr_f32) = hdr_f32_snapshot {
+            let ultra_hdr_path = parent_dir.join(format!("{}_Hdr_UltraHDR.jpg", stem));
+            match crate::hdr_gainmap::encode_ultra_hdr_jpeg(&hdr_f32, 0.0, 92) {
+                Ok(bytes) => {
+                    if let Err(e) = fs::write(&ultra_hdr_path, &bytes) {
+                        log::warn!("Ultra HDR JPEG write failed: {}", e);
+                    } else {
+                        log::info!("Wrote Ultra HDR JPEG: {}", ultra_hdr_path.display());
+                    }
+                }
+                Err(e) => log::warn!("Ultra HDR JPEG encode failed: {}", e),
+            }
+        }
+
+        Ok(output_path.to_string_lossy().to_string())
+    }
 }
 
 #[tauri::command]
@@ -1967,21 +2010,41 @@ async fn save_collage(base64_data: String, first_path_str: String) -> Result<Str
         .map_err(|e| format!("Failed to decode base64: {}", e))?;
 
     let (first_path, _) = parse_virtual_path(&first_path_str);
-    let parent_dir = first_path
-        .parent()
-        .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
-    let stem = first_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("collage");
 
-    let output_filename = format!("{}_Collage.png", stem);
-    let output_path = parent_dir.join(output_filename);
+    // Android：拼贴 PNG 经 MediaStore 落相册（Pictures/Crystal）。
+    #[cfg(target_os = "android")]
+    {
+        let stem = first_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("collage");
+        let output_filename = format!("{}_Collage.png", stem);
+        crate::android_integration::save_image_bytes_to_android_gallery(
+            &output_filename,
+            "image/png",
+            &decoded_bytes,
+        )?;
+        return Ok(format!("Pictures/Crystal/{}", output_filename));
+    }
 
-    fs::write(&output_path, &decoded_bytes)
-        .map_err(|e| format!("Failed to save collage image: {}", e))?;
+    #[cfg(not(target_os = "android"))]
+    {
+        let parent_dir = first_path
+            .parent()
+            .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
+        let stem = first_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("collage");
 
-    Ok(output_path.to_string_lossy().to_string())
+        let output_filename = format!("{}_Collage.png", stem);
+        let output_path = parent_dir.join(output_filename);
+
+        fs::write(&output_path, &decoded_bytes)
+            .map_err(|e| format!("Failed to save collage image: {}", e))?;
+
+        Ok(output_path.to_string_lossy().to_string())
+    }
 }
 
 #[tauri::command]

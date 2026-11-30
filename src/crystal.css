@@ -79,6 +79,14 @@
   --app-hover-color: var(--cx-gold);
 }
 
+/* Android 长按 → 图库右键菜单（LibraryItems useTouchContextMenu 在触点合成
+   contextmenu 事件）。压制原生长按文本选择/系统图片菜单，避免与合成菜单
+   抢占同一手势。 */
+.crystal-scope [data-bench-id='thumbnail'] {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
 /* R20-主题统一（portal 逃逸）：ConfirmModal / GlobalTooltip 经 createPortal 挂到
    document.body，脱离 .crystal-shell 与 .crystal-scope 的 DOM 子树，令牌回退到
    全局主题——亮色主题下编辑区内会弹出亮色确认框与亮色 tooltip。按 html.android

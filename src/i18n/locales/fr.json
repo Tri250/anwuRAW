@@ -1866,6 +1866,7 @@
       },
       "selectAll": "Tout sélectionner",
       "selectItems": "Sélectionner des éléments",
+      "selectionHint": "Appuyez longuement sur une photo pour ouvrir le menu d'actions (efficacité, fusion, etc.)",
       "title": "Bibliothèque",
       "viewOptions": {
         "currentFolder": "Dossier actuel",

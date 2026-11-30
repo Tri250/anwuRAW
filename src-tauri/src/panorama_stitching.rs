@@ -137,6 +137,7 @@ pub async fn save_panorama(
         })?;
 
     let (first_path, _) = parse_virtual_path(&first_path_str);
+    #[cfg(not(target_os = "android"))]
     let parent_dir = first_path
         .parent()
         .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
@@ -160,17 +161,44 @@ pub async fn save_panorama(
             )
         };
 
-    let output_path = parent_dir.join(output_filename);
+    // Android：拼接结果内存编码后经 MediaStore 落相册（Pictures/Crystal）。
+    // 源为 SAF content:// 时 parent_dir 是伪路径直写必败；rrexif sidecar
+    // 同步跳过（无真实输出文件系统路径）。
+    #[cfg(target_os = "android")]
+    {
+        let mut buf = Cursor::new(Vec::new());
+        let fmt = if output_filename.ends_with(".png") {
+            ImageFormat::Png
+        } else {
+            ImageFormat::Tiff
+        };
+        image_to_save
+            .write_to(&mut buf, fmt)
+            .map_err(|e| format!("Failed to encode panorama image: {}", e))?;
+        crate::android_integration::save_image_bytes_to_android_gallery(
+            &output_filename,
+            crate::android_integration::image_mime_for_file_name(&output_filename),
+            buf.get_ref(),
+        )?;
+        return Ok(format!("Pictures/Crystal/{}", output_filename));
+    }
 
-    image_to_save
-        .save(&output_path)
-        .map_err(|e| format!("Failed to save panorama image: {}", e))?;
+    #[cfg(not(target_os = "android"))]
+    {
+        let output_path = parent_dir.join(&output_filename);
 
-    let (real_path, _) = crate::file_management::parse_virtual_path(&first_path_str);
-    let _ =
-        crate::exif_processing::write_rrexif_sidecar(&real_path.to_string_lossy(), &output_path);
+        image_to_save
+            .save(&output_path)
+            .map_err(|e| format!("Failed to save panorama image: {}", e))?;
 
-    Ok(output_path.to_string_lossy().to_string())
+        let (real_path, _) = crate::file_management::parse_virtual_path(&first_path_str);
+        let _ = crate::exif_processing::write_rrexif_sidecar(
+            &real_path.to_string_lossy(),
+            &output_path,
+        );
+
+        Ok(output_path.to_string_lossy().to_string())
+    }
 }
 
 fn stitch_images(image_paths: Vec<String>, app_handle: AppHandle) -> Result<DynamicImage, String> {
@@ -207,8 +235,7 @@ fn stitch_images(image_paths: Vec<String>, app_handle: AppHandle) -> Result<Dyna
             );
             println!("  - Processing '{}'", filename);
 
-            let file_bytes = fs::read(filename)
-                .map_err(|e| format!("Failed to read image {}: {}", filename, e))?;
+            let file_bytes = crate::file_management::read_merge_input_bytes(filename)?;
 
             let mut dynamic_image = crate::image_loader::load_base_image_from_bytes(
                 &file_bytes,

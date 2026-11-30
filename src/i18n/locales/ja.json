@@ -1822,6 +1822,7 @@
       },
       "selectAll": "すべて選択",
       "selectItems": "項目を選択",
+      "selectionHint": "写真を長押しすると操作メニューが開きます（効率化・結合など）",
       "title": "ライブラリ",
       "viewOptions": {
         "currentFolder": "現在のフォルダ",

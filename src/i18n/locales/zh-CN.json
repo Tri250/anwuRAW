@@ -1851,6 +1851,7 @@
       },
       "selectAll": "全选",
       "selectItems": "选择项目",
+      "selectionHint": "长按照片可打开操作菜单（效率 / 合并等）",
       "title": "图库",
       "viewOptions": {
         "currentFolder": "当前文件夹",

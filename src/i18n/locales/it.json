@@ -1865,6 +1865,7 @@
       },
       "selectAll": "Seleziona Tutto",
       "selectItems": "Seleziona elementi",
+      "selectionHint": "Tieni premuta una foto per aprire il menu azioni (efficienza, unione, ecc.)",
       "title": "Libreria",
       "viewOptions": {
         "currentFolder": "Cartella Corrente",

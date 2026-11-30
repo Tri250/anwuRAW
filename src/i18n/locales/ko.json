@@ -1822,6 +1822,7 @@
       },
       "selectAll": "모두 선택",
       "selectItems": "항목 선택",
+      "selectionHint": "사진을 길게 누르면 작업 메뉴가 열립니다(효율, 병합 등)",
       "title": "라이브러리",
       "viewOptions": {
         "currentFolder": "현재 폴더",

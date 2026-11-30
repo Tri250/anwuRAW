@@ -2045,7 +2045,7 @@ fn decode_frame(
     path: &str,
     settings: &crate::app_settings::AppSettings,
 ) -> Result<PlanarRgb, String> {
-    let bytes = fs::read(path).map_err(|e| format!("Failed to read {}: {}", path, e))?;
+    let bytes = crate::file_management::read_merge_input_bytes(path)?;
     let mut dyn_img =
         crate::image_loader::load_base_image_from_bytes(&bytes, path, false, settings, None)
             .map_err(|e| format!("Failed to decode {}: {}", path, e))?;
@@ -2106,19 +2106,41 @@ pub async fn save_focus_stack(
         .ok_or_else(|| "No focus stack image found in memory.".to_string())?;
 
     let (first_path, _) = parse_virtual_path(&first_path_str);
+    #[cfg(not(target_os = "android"))]
     let parent_dir = first_path
         .parent()
         .ok_or_else(|| "Could not determine output directory.".to_string())?;
     let stem = first_path.file_stem().unwrap_or_default().to_string_lossy();
 
-    let output_path = parent_dir.join(format!("{}_Stacked.tiff", stem));
+    // Android：16bit TIFF 内存编码后经 MediaStore 落相册（Pictures/Crystal），
+    // sidecar 跳过（SAF 源 parent_dir 为伪路径，直写必败）。
+    #[cfg(target_os = "android")]
+    {
+        let output_filename = format!("{}_Stacked.tiff", stem);
+        let mut buf = Cursor::new(Vec::new());
+        focus_image
+            .to_rgb16()
+            .write_to(&mut buf, ImageFormat::Tiff)
+            .map_err(|e| format!("Failed to encode focus stack image: {}", e))?;
+        crate::android_integration::save_image_bytes_to_android_gallery(
+            &output_filename,
+            "image/tiff",
+            buf.get_ref(),
+        )?;
+        return Ok(format!("Pictures/Crystal/{}", output_filename));
+    }
 
-    let rgb16 = focus_image.to_rgb16();
-    rgb16
-        .save_with_format(&output_path, ImageFormat::Tiff)
-        .map_err(|e| format!("Failed to save {}: {}", output_path.display(), e))?;
+    #[cfg(not(target_os = "android"))]
+    {
+        let output_path = parent_dir.join(format!("{}_Stacked.tiff", stem));
 
-    crate::exif_processing::write_rrexif_sidecar(&first_path_str, &output_path).ok();
+        let rgb16 = focus_image.to_rgb16();
+        rgb16
+            .save_with_format(&output_path, ImageFormat::Tiff)
+            .map_err(|e| format!("Failed to save {}: {}", output_path.display(), e))?;
 
-    Ok(output_path.to_string_lossy().to_string())
+        crate::exif_processing::write_rrexif_sidecar(&first_path_str, &output_path).ok();
+
+        Ok(output_path.to_string_lossy().to_string())
+    }
 }

@@ -32,6 +32,67 @@ import { IconAperture, IconFocalLength, IconIso, IconShutter } from '../editor/E
 const LIST_DATE_FORMAT = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 const LIST_TIME_FORMAT = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' });
 
+/** Android 触屏长按 → 右键菜单：图库复用桌面右键菜单（handleThumbnailContextMenu
+ * 绑定在条目 onContextMenu），而触屏无右键。450ms 长按在触点合成 contextmenu
+ * 事件（含坐标，菜单在手指处弹出）；移动 >10px 视为滚动/拖拽即取消；触发后吞掉
+ * 紧随的 click，避免菜单打开的同时误改选区。与 dnd PointerSensor 共存：
+ * onPointerDown 先转发 dnd listener 再跑长按计时。 */
+function useTouchContextMenu() {
+  const timerRef = useRef<number | null>(null);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const firedRef = useRef(false);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    startRef.current = null;
+  }, []);
+
+  const onPointerDown = useCallback((e: any) => {
+    if (e.pointerType !== 'touch') return;
+    firedRef.current = false;
+    startRef.current = { x: e.clientX, y: e.clientY };
+    const target = e.currentTarget as HTMLElement;
+    const at = startRef.current;
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      firedRef.current = true;
+      target.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: at.x,
+          clientY: at.y,
+        }),
+      );
+      navigator.vibrate?.(10);
+    }, 450);
+  }, []);
+
+  const onPointerMove = useCallback((e: any) => {
+    const s = startRef.current;
+    if (!s) return;
+    if (Math.abs(e.clientX - s.x) > 10 || Math.abs(e.clientY - s.y) > 10) clearTimer();
+  }, [clearTimer]);
+
+  const touchPointerHandlers = {
+    onPointerMove,
+    onPointerUp: clearTimer,
+    onPointerCancel: clearTimer,
+  };
+
+  /** 长按触发后返回 true 一次：点击处理器据此吞掉菜单弹出后的落指 click。 */
+  const swallowPostMenuClick = useCallback(() => {
+    const fired = firedRef.current;
+    firedRef.current = false;
+    return fired;
+  }, []);
+
+  return { onPointerDown, touchPointerHandlers, swallowPostMenuClick };
+}
+
 interface ImageLayer {
   id: string;
   url: string;
@@ -185,12 +246,18 @@ const ThumbnailComponent = ({
   const hasGroupBadge = !!groupBadgeLabel;
   const hasOtherBadge = hasEditIcon || hasColorLabel || hasRating || !!flag || hasGroupBadge;
   const hasAnyOverlay = hasOtherBadge || isAiPending;
+  const touchCtx = useTouchContextMenu();
 
   return (
     <div
       ref={setNodeRef}
       {...listeners}
       {...attributes}
+      {...touchCtx.touchPointerHandlers}
+      onPointerDown={(e: any) => {
+        listeners?.onPointerDown?.(e);
+        touchCtx.onPointerDown(e);
+      }}
       className={clsx(
         'w-full h-full bg-surface rounded-md overflow-hidden cursor-pointer group relative flex flex-col transition-all duration-150 transform-gpu [-webkit-mask-image:-webkit-radial-gradient(white,black)]',
         isDragging && 'opacity-50 ring-2 ring-accent z-50',
@@ -198,6 +265,7 @@ const ThumbnailComponent = ({
       data-bench-id="thumbnail"
       onClick={(e: any) => {
         e.stopPropagation();
+        if (touchCtx.swallowPostMenuClick()) return;
         if (selectionModeActive) {
           const state = useLibraryStore.getState();
           const newSet = new Set(state.multiSelectedPaths);
@@ -717,14 +785,22 @@ const ListItemComponent = ({
       ? `ring-1 ring-inset ring-accent/50 bg-accent/5 ${roundingClass}`
       : 'hover:bg-surface/80 hover:rounded-md';
 
+  const touchCtx = useTouchContextMenu();
+
   return (
     <div
       ref={setNodeRef}
       {...listeners}
       {...attributes}
+      {...touchCtx.touchPointerHandlers}
+      onPointerDown={(e: any) => {
+        listeners?.onPointerDown?.(e);
+        touchCtx.onPointerDown(e);
+      }}
       className={`flex items-center w-full h-full cursor-pointer transition-all duration-150 ${borderClass} ${roundingClass} ${stateClass} group ${isDragging ? 'opacity-50 ring-2 ring-accent z-50' : ''}`}
       onClick={(e: any) => {
         e.stopPropagation();
+        if (touchCtx.swallowPostMenuClick()) return;
         if (selectionModeActive) {
           const state = useLibraryStore.getState();
           const newSet = new Set(state.multiSelectedPaths);

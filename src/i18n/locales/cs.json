@@ -1900,6 +1900,7 @@
       },
       "selectAll": "Vybrat vše",
       "selectItems": "Vybrat položky",
+      "selectionHint": "Dlouhým stisknutím fotografie otevřete nabídku akcí (účinnost, sloučení apod.)",
       "title": "Knihovna",
       "viewOptions": {
         "currentFolder": "Aktuální složka",

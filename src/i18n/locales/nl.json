@@ -1830,6 +1830,7 @@
       },
       "selectAll": "Alles selecteren",
       "selectItems": "Items selecteren",
+      "selectionHint": "Houd een foto ingedrukt om het actiemenu te openen (efficiëntie, samenvoegen enz.)",
       "title": "Bibliotheek",
       "viewOptions": {
         "currentFolder": "Huidige map",

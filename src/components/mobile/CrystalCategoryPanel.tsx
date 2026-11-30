@@ -19,6 +19,7 @@ import {
   Hexagon,
   ImageOff,
   Loader2,
+  LayoutTemplate,
   Maximize2,
   Octagon,
   Pipette,
@@ -38,6 +39,7 @@ import {
 import { toast } from 'react-toastify';
 import { v4 as uuidv4 } from 'uuid';
 import { useEditorStore } from '../../store/useEditorStore';
+import { useUIStore } from '../../store/useUIStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import {
   Adjustments,
@@ -2227,7 +2229,7 @@ function ComposePanel() {
   const selectedImage = useEditorStore((s) => s.selectedImage);
   const isAutoStraightening = useEditorStore((s) => s.isAutoStraightening);
   const { applyPatch } = useCrystalAdjust();
-  const { handleAutoStraighten, handleAutoLensCorrection } = useEditorActions();
+  const { handleAutoStraighten, handleAutoLensCorrection, handleAutoAdjustments } = useEditorActions();
   /* 沉浸裁剪入口：active 时置灰（壳层浮层已展开，避免重复进入） */
   const immersiveCropActive = useImmersiveCropStore((s) => s.active);
 
@@ -2388,7 +2390,7 @@ function ComposePanel() {
           {isAutoStraightening ? <Loader2 size={14} className="animate-spin" /> : <ScanLine size={14} />}
           {t('contextMenus.editor.autoStraighten')}
         </button>
-        {/* 自动镜头校正：与桌面工具栏同链路（EXIF → 镜头档案 → ApplyAutoLensCorrectionToPaths） */}
+        {/* 自动镜头校正：与桌面工具栏同链路（EXIF → 镜头档案 → ApplyAutoLensCorrectionToPaths) */}
         <button
           className="cx-subtab"
           onClick={() => {
@@ -2398,6 +2400,36 @@ function ComposePanel() {
         >
           <Aperture size={14} />
           {t('contextMenus.editor.autoLensCorrection')}
+        </button>
+        {/* 自动调整：与桌面 handleAutoAdjustments 同链路（CalculateAutoAdjustments →
+            setAdjustments 合并 activeTools，走移动壳同一撤销栈） */}
+        <button
+          className="cx-subtab"
+          disabled={!selectedImage?.isReady}
+          onClick={() => {
+            haptic(6);
+            void handleAutoAdjustments();
+          }}
+        >
+          <Wand2 size={14} />
+          {t('contextMenus.editor.autoAdjust')}
+        </button>
+        {/* 拼贴/边框：与桌面编辑器「边框」菜单项同链路（CollageModal，store 驱动；
+            模态按钮/滑杆交互触屏可用，保存经 SaveCollage → Android 相册） */}
+        <button
+          className="cx-subtab"
+          disabled={!selectedImage}
+          onClick={() => {
+            haptic(6);
+            const img = useEditorStore.getState().selectedImage;
+            if (!img) return;
+            useUIStore.getState().setUI({
+              collageModalState: { isOpen: true, sourceImages: [img] },
+            });
+          }}
+        >
+          <LayoutTemplate size={14} />
+          {t('contextMenus.editor.frameImage')}
         </button>
         {/* 沉浸裁剪：转交壳层浮层（比例 chips/取消/重置/确认）与预览手柄手势；
             store.enter 自带 active 防重入，此处再按 active 置灰避免重复触发 */}

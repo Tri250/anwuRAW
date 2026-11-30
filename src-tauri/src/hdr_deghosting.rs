@@ -52,8 +52,7 @@ pub fn load_hdr_frames(
                         .to_string_lossy()
                 ),
             );
-            let file_bytes =
-                fs::read(path).map_err(|e| format!("Failed to read image {}: {}", path, e))?;
+            let file_bytes = crate::file_management::read_merge_input_bytes(path)?;
             let mut dynamic_image =
                 load_base_image_from_bytes(&file_bytes, path, false, settings, None)
                     .map_err(|e| format!("Failed to load image {}: {}", path, e))?;

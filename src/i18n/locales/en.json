@@ -1859,6 +1859,7 @@
       },
       "selectAll": "Select All",
       "selectItems": "Select items",
+      "selectionHint": "Long-press a photo to open the actions menu (efficiency, merge, etc.)",
       "title": "Library",
       "viewOptions": {
         "currentFolder": "Current Folder",

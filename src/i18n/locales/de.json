@@ -1830,6 +1830,7 @@
       },
       "selectAll": "Alle auswählen",
       "selectItems": "Bilder auswählen",
+      "selectionHint": "Foto lange drücken, um das Aktionsmenü zu öffnen (Effizienz, Zusammenführen u. a.)",
       "title": "Bibliothek",
       "viewOptions": {
         "currentFolder": "Aktueller Ordner",

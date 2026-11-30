@@ -1900,6 +1900,7 @@
       },
       "selectAll": "Zaznacz wszystko",
       "selectItems": "Zaznacz elementy",
+      "selectionHint": "Przytrzymaj zdjęcie, aby otworzyć menu akcji (wydajność, scalanie itp.)",
       "title": "Biblioteka",
       "viewOptions": {
         "currentFolder": "Bieżący folder",

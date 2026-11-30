@@ -1865,6 +1865,7 @@
       },
       "selectAll": "Selecionar Tudo",
       "selectItems": "Selecionar itens",
+      "selectionHint": "Mantenha pressionada uma foto para abrir o menu de ações (eficiência, mesclagem etc.)",
       "title": "Biblioteca",
       "viewOptions": {
         "currentFolder": "Pasta Atual",

@@ -1865,6 +1865,7 @@
       },
       "selectAll": "Seleccionar todo",
       "selectItems": "Seleccionar elementos",
+      "selectionHint": "Mantén pulsada una foto para abrir el menú de acciones (eficiencia, fusionar, etc.)",
       "title": "Biblioteca",
       "viewOptions": {
         "currentFolder": "Carpeta actual",
