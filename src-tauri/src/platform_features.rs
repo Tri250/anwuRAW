@@ -1129,11 +1129,36 @@ fn run_upscale_export_lanczos(
         }
     };
 
-    std::fs::write(output_path, &bytes)
-        .map_err(|e| format!("Failed to write upscaled image: {}", e))?;
+    // Android 无文件系统写入权限：落相册 MediaStore（Pictures/Crystal），
+    // 与 export_processing::save_image_with_metadata 同一通道；桌面保持原子路径写盘。
+    #[cfg(target_os = "android")]
+    {
+        let out_ext = std::path::Path::new(output_path)
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("jpg")
+            .to_lowercase();
+        let file_name = std::path::Path::new(output_path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or("Missing Android upscale export file name")?
+            .to_string();
+        crate::export_processing::save_image_bytes_to_android_gallery(
+            &file_name,
+            crate::export_processing::mime_type_for_extension(&out_ext),
+            &bytes,
+        )?;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        std::fs::write(output_path, &bytes)
+            .map_err(|e| format!("Failed to write upscaled image: {}", e))?;
 
-    let _ =
-        crate::exif_processing::write_rrexif_sidecar(&loaded_image.path, Path::new(output_path));
+        let _ = crate::exif_processing::write_rrexif_sidecar(
+            &loaded_image.path,
+            Path::new(output_path),
+        );
+    }
 
     log::info!(
         "Upscale export (Lanczos3): {}x{} -> {}x{} ({}) written to {}",

@@ -593,7 +593,21 @@
       "setDefault": "Par défaut",
       "signature": "Signature",
       "signaturePlaceholder": "CRYSTAL · Photographie Pro",
-      "templates": "Modèles de filigrane"
+      "templates": "Modèles de filigrane",
+      "anchorFollow": "Suivre le modèle",
+      "batchHint": "Les photos du dossier sont exportées une par une avec leurs retouches enregistrées et le filigrane actuel",
+      "lutCta": "Exporter le LUT (.cube)",
+      "lutDone": "LUT enregistré dans Téléchargements",
+      "masksHint": "Les masques et PNG transparents sont enregistrés dans la galerie avec la photo",
+      "padBlack": "Noir",
+      "padWhite": "Blanc",
+      "scope": "Portée d'export",
+      "scopeCurrent": "Photo actuelle",
+      "scopeFolder": "Dossier actuel ({{n}} photos)",
+      "signatureAnchor": "Position de la signature",
+      "templateSaved": "Configuration du filigrane enregistrée dans le modèle",
+      "upscaleFormatHint": "L'agrandissement IA ne prend en charge que JPEG/PNG/WebP/TIFF ; export en JPEG",
+      "wideGamutHint": "{{format}} ne prend pas en charge l'espace colorimétrique étendu ; export en sRGB"
     },
     "filters": {
       "airy": "Aérien",

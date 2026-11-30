@@ -615,7 +615,21 @@
       "setDefault": "Výchozí",
       "signature": "Podpis",
       "signaturePlaceholder": "CRYSTAL · Pro fotografie",
-      "templates": "Šablony vodoznaků"
+      "templates": "Šablony vodoznaků",
+      "anchorFollow": "Podle šablony",
+      "batchHint": "Fotografie ze složky se exportují jednotlivě s uloženými úpravami a aktuálním vodoznakem",
+      "lutCta": "Exportovat LUT (.cube)",
+      "lutDone": "LUT uložen do stažených souborů",
+      "masksHint": "Masky a průhledné PNG se uloží do galerie spolu s fotografií",
+      "padBlack": "Černá",
+      "padWhite": "Bílá",
+      "scope": "Rozsah exportu",
+      "scopeCurrent": "Aktuální fotografie",
+      "scopeFolder": "Aktuální složka ({{n}} fotografií)",
+      "signatureAnchor": "Pozice podpisu",
+      "templateSaved": "Nastavení vodoznaku uloženo do šablony",
+      "upscaleFormatHint": "AI zvětšování podporuje jen JPEG/PNG/WebP/TIFF; export jako JPEG",
+      "wideGamutHint": "{{format}} nepodporuje široký gamut; export v sRGB"
     },
     "filters": {
       "airy": "Vzdušný",

@@ -566,7 +566,21 @@
       "setDefault": "기본으로",
       "signature": "서명",
       "signaturePlaceholder": "CRYSTAL · 프로 포토그래피",
-      "templates": "워터마크 템플릿"
+      "templates": "워터마크 템플릿",
+      "anchorFollow": "템플릿 따르기",
+      "batchHint": "폴더의 사진은 저장된 편집 값과 현재 워터마크로 한 장씩 내보냅니다",
+      "lutCta": "LUT 내보내기 (.cube)",
+      "lutDone": "LUT가 다운로드 폴더에 저장되었습니다",
+      "masksHint": "마스크 이미지와 투명 PNG가 사진과 함께 갤러리에 저장됩니다",
+      "padBlack": "검정",
+      "padWhite": "흰색",
+      "scope": "내보내기 범위",
+      "scopeCurrent": "현재 사진",
+      "scopeFolder": "현재 폴더 (사진 {{n}}장)",
+      "signatureAnchor": "서명 위치",
+      "templateSaved": "현재 워터마크 설정이 템플릿에 저장되었습니다",
+      "upscaleFormatHint": "AI 확대는 JPEG/PNG/WebP/TIFF만 지원하며 JPEG로 내보냅니다",
+      "wideGamutHint": "{{format}}은(는) 광색역을 지원하지 않아 sRGB로 내보냅니다"
     },
     "filters": {
       "airy": "에어리",

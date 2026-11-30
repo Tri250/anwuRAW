@@ -569,7 +569,21 @@
       "setDefault": "设为默认",
       "signature": "签名文案",
       "signaturePlaceholder": "CRYSTAL · 专业摄影",
-      "templates": "水印模板"
+      "templates": "水印模板",
+      "anchorFollow": "跟随模板",
+      "batchHint": "文件夹内照片按各自已保存的编辑参数与当前水印逐张导出",
+      "lutCta": "导出 LUT (.cube)",
+      "lutDone": "LUT 已保存到下载目录",
+      "masksHint": "蒙版图与透明 PNG 将随成片保存到相册",
+      "padBlack": "黑色",
+      "padWhite": "白色",
+      "scope": "导出范围",
+      "scopeCurrent": "当前照片",
+      "scopeFolder": "当前文件夹（{{n}} 张）",
+      "signatureAnchor": "签名位置",
+      "templateSaved": "已保存当前水印配置到模板",
+      "upscaleFormatHint": "AI 放大仅支持 JPEG/PNG/WebP/TIFF，将按 JPEG 导出",
+      "wideGamutHint": "{{format}} 不支持广色域，将以 sRGB 导出"
     },
     "filters": {
       "airy": "日系",

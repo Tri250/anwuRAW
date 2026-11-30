@@ -615,7 +615,21 @@
       "setDefault": "Domyślny",
       "signature": "Podpis",
       "signaturePlaceholder": "CRYSTAL · Pro Fotografia",
-      "templates": "Szablony znaków wodnych"
+      "templates": "Szablony znaków wodnych",
+      "anchorFollow": "Według szablonu",
+      "batchHint": "Zdjęcia z folderu są eksportowane pojedynczo z zapisanymi edycjami i bieżącym znakiem wodnym",
+      "lutCta": "Eksportuj LUT (.cube)",
+      "lutDone": "LUT zapisano w folderze Pobrane",
+      "masksHint": "Maski i przezroczyste PNG zostaną zapisane w galerii razem ze zdjęciem",
+      "padBlack": "Czarny",
+      "padWhite": "Biały",
+      "scope": "Zakres eksportu",
+      "scopeCurrent": "Bieżące zdjęcie",
+      "scopeFolder": "Bieżący folder ({{n}} zdjęć)",
+      "signatureAnchor": "Pozycja podpisu",
+      "templateSaved": "Konfiguracja znaku wodnego zapisana w szablonie",
+      "upscaleFormatHint": "Powiększanie AI obsługuje tylko JPEG/PNG/WebP/TIFF; eksport jako JPEG",
+      "wideGamutHint": "{{format}} nie obsługuje szerokiej palety; eksport w sRGB"
     },
     "filters": {
       "airy": "Lekki",

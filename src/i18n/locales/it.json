@@ -593,7 +593,21 @@
       "setDefault": "Predefinito",
       "signature": "Firma",
       "signaturePlaceholder": "CRYSTAL · Fotografia Pro",
-      "templates": "Modelli filigrana"
+      "templates": "Modelli filigrana",
+      "anchorFollow": "Segui modello",
+      "batchHint": "Le foto della cartella vengono esportate una alla volta con le modifiche salvate e il watermark attuale",
+      "lutCta": "Esporta LUT (.cube)",
+      "lutDone": "LUT salvato in Download",
+      "masksHint": "Le maschere e i PNG trasparenti vengono salvati nella galleria con la foto",
+      "padBlack": "Nero",
+      "padWhite": "Bianco",
+      "scope": "Ambito di esportazione",
+      "scopeCurrent": "Foto attuale",
+      "scopeFolder": "Cartella attuale ({{n}} foto)",
+      "signatureAnchor": "Posizione firma",
+      "templateSaved": "Configurazione watermark salvata nel modello",
+      "upscaleFormatHint": "L'upscale IA supporta solo JPEG/PNG/WebP/TIFF; esportazione in JPEG",
+      "wideGamutHint": "{{format}} non supporta la gamma ampia; esportazione in sRGB"
     },
     "filters": {
       "airy": "Arioso",

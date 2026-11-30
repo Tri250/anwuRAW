@@ -571,7 +571,21 @@
       "setDefault": "Standaard",
       "signature": "Handtekening",
       "signaturePlaceholder": "CRYSTAL · Pro Fotografie",
-      "templates": "Watermerksjablonen"
+      "templates": "Watermerksjablonen",
+      "anchorFollow": "Sjabloon volgen",
+      "batchHint": "Foto's in de map worden één voor één geëxporteerd met hun opgeslagen bewerkingen en het huidige watermerk",
+      "lutCta": "LUT exporteren (.cube)",
+      "lutDone": "LUT opgeslagen in Downloads",
+      "masksHint": "Maskers en transparante PNG's worden met de foto in de galerij opgeslagen",
+      "padBlack": "Zwart",
+      "padWhite": "Wit",
+      "scope": "Exportbereik",
+      "scopeCurrent": "Huidige foto",
+      "scopeFolder": "Huidige map ({{n}} foto's)",
+      "signatureAnchor": "Handtekeningpositie",
+      "templateSaved": "Watermerkconfiguratie opgeslagen in sjabloon",
+      "upscaleFormatHint": "AI-vergroting ondersteunt alleen JPEG/PNG/WebP/TIFF; export als JPEG",
+      "wideGamutHint": "{{format}} ondersteunt geen breed gamut; export als sRGB"
     },
     "filters": {
       "airy": "Luchtig",

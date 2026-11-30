@@ -615,7 +615,21 @@
       "setDefault": "По умолчанию",
       "signature": "Подпись",
       "signaturePlaceholder": "CRYSTAL · Про фотография",
-      "templates": "Шаблоны водяных знаков"
+      "templates": "Шаблоны водяных знаков",
+      "anchorFollow": "Как в шаблоне",
+      "batchHint": "Фото из папки экспортируются по одному с сохранёнными правками и текущим водяным знаком",
+      "lutCta": "Экспортировать LUT (.cube)",
+      "lutDone": "LUT сохранён в «Загрузки»",
+      "masksHint": "Маски и прозрачные PNG сохраняются в галерею вместе с фото",
+      "padBlack": "Чёрный",
+      "padWhite": "Белый",
+      "scope": "Область экспорта",
+      "scopeCurrent": "Текущее фото",
+      "scopeFolder": "Текущая папка ({{n}} фото)",
+      "signatureAnchor": "Положение подписи",
+      "templateSaved": "Настройки водяного знака сохранены в шаблон",
+      "upscaleFormatHint": "ИИ-увеличение поддерживает только JPEG/PNG/WebP/TIFF; экспорт в JPEG",
+      "wideGamutHint": "{{format}} не поддерживает широкий охват; экспорт в sRGB"
     },
     "filters": {
       "airy": "Воздушный",

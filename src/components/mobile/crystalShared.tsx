@@ -118,6 +118,22 @@ export type CrystalWatermarkPrefs = {
   exportFormat?: CrystalExportFormat;
   exportQuality?: number;
   showInfoBarFrame?: boolean;
+  /** 签名定制（v2.1.27）：锚点 null = 跟随所选模板；不透明度/颜色放开 */
+  signatureAnchor?: string | null;
+  signatureOpacity?: number;
+  signatureColor?: string;
+  /** 元数据策略（默认保留 EXIF + 剥离 GPS） */
+  keepMetadata?: boolean;
+  stripGps?: boolean;
+  /** 高级输出：色彩空间 / DPI / TIFF 位深 / 尺寸缩放 / 画布填充 / 蒙版导出 */
+  exportColorSpace?: string;
+  exportDpi?: number;
+  exportTiffBitDepth?: 8 | 16;
+  exportResize?: { mode: string; value: number; dontEnlarge: boolean } | null;
+  exportPad?: { ratioWidth: number; ratioHeight: number; color: string } | null;
+  exportMasks?: boolean;
+  /** 「保存模板」：按模板快照水印配置，选中模板时恢复 */
+  templateSnapshots?: Record<string, Partial<CrystalWatermarkPrefs>> | null;
 };
 
 const PREFS_KEY = 'crystal.watermark.prefs.v1';
@@ -136,6 +152,18 @@ export const DEFAULT_WM_PREFS: CrystalWatermarkPrefs = {
   exportFormat: 'jpeg',
   exportQuality: 100,
   showInfoBarFrame: true,
+  signatureAnchor: null,
+  signatureOpacity: 85,
+  signatureColor: '#FFFFFF',
+  keepMetadata: true,
+  stripGps: true,
+  exportColorSpace: 'srgb',
+  exportDpi: 300,
+  exportTiffBitDepth: 16,
+  exportResize: null,
+  exportPad: null,
+  exportMasks: false,
+  templateSnapshots: null,
 };
 
 /** 轻量触觉反馈（Android WebView 支持 navigator.vibrate；其余平台静默忽略） */

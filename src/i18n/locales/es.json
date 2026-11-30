@@ -593,7 +593,21 @@
       "setDefault": "Predeterminada",
       "signature": "Firma",
       "signaturePlaceholder": "CRYSTAL · Fotografía Pro",
-      "templates": "Plantillas de marca"
+      "templates": "Plantillas de marca",
+      "anchorFollow": "Según plantilla",
+      "batchHint": "Las fotos de la carpeta se exportan una a una con sus ediciones guardadas y la marca de agua actual",
+      "lutCta": "Exportar LUT (.cube)",
+      "lutDone": "LUT guardado en Descargas",
+      "masksHint": "Las máscaras y los PNG transparentes se guardan en la galería junto a la foto",
+      "padBlack": "Negro",
+      "padWhite": "Blanco",
+      "scope": "Ámbito de exportación",
+      "scopeCurrent": "Foto actual",
+      "scopeFolder": "Carpeta actual ({{n}} fotos)",
+      "signatureAnchor": "Posición de la firma",
+      "templateSaved": "Configuración de marca de agua guardada en la plantilla",
+      "upscaleFormatHint": "La ampliación con IA solo admite JPEG/PNG/WebP/TIFF; se exportará como JPEG",
+      "wideGamutHint": "{{format}} no admite amplia gama; se exportará en sRGB"
     },
     "filters": {
       "airy": "Etéreo",

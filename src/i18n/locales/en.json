@@ -574,7 +574,21 @@
       "setDefault": "Default",
       "signature": "Signature",
       "signaturePlaceholder": "CRYSTAL · Pro Photography",
-      "templates": "Watermark templates"
+      "templates": "Watermark templates",
+      "anchorFollow": "Follow template",
+      "batchHint": "Photos in the folder are exported one by one with their own saved edits and the current watermark",
+      "lutCta": "Export LUT (.cube)",
+      "lutDone": "LUT saved to Downloads",
+      "masksHint": "Mask images and transparent PNGs are saved to the gallery with the photo",
+      "padBlack": "Black",
+      "padWhite": "White",
+      "scope": "Export scope",
+      "scopeCurrent": "Current photo",
+      "scopeFolder": "Current folder ({{n}} photos)",
+      "signatureAnchor": "Signature position",
+      "templateSaved": "Watermark configuration saved to template",
+      "upscaleFormatHint": "AI upscale supports JPEG/PNG/WebP/TIFF only; exporting as JPEG",
+      "wideGamutHint": "{{format}} does not support wide gamut; exporting as sRGB"
     },
     "filters": {
       "airy": "Airy",

@@ -566,7 +566,21 @@
       "setDefault": "既定に設定",
       "signature": "署名",
       "signaturePlaceholder": "CRYSTAL · プロフォトグラフィー",
-      "templates": "ウォーターマーク"
+      "templates": "ウォーターマーク",
+      "anchorFollow": "テンプレートに従う",
+      "batchHint": "フォルダー内の写真は、保存済みの編集内容と現在のウォーターマークで1枚ずつ書き出されます",
+      "lutCta": "LUT を書き出し (.cube)",
+      "lutDone": "LUT をダウンロードフォルダーに保存しました",
+      "masksHint": "マスク画像と透過 PNG は写真と一緒にギャラリーへ保存されます",
+      "padBlack": "黒",
+      "padWhite": "白",
+      "scope": "書き出し範囲",
+      "scopeCurrent": "現在の写真",
+      "scopeFolder": "現在のフォルダー（{{n}} 枚）",
+      "signatureAnchor": "署名の位置",
+      "templateSaved": "現在のウォーターマーク設定をテンプレートに保存しました",
+      "upscaleFormatHint": "AI 拡大は JPEG/PNG/WebP/TIFF のみ対応。JPEG で書き出します",
+      "wideGamutHint": "{{format}} はワイド色域に対応していないため、sRGB で書き出します"
     },
     "filters": {
       "airy": "エアリー",

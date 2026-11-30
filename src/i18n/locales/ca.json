@@ -593,7 +593,21 @@
       "setDefault": "Per defecte",
       "signature": "Signatura",
       "signaturePlaceholder": "CRYSTAL · Fotografia Pro",
-      "templates": "Plantilles de marca d'aigua"
+      "templates": "Plantilles de marca d'aigua",
+      "anchorFollow": "Segueix la plantilla",
+      "batchHint": "Les fotos de la carpeta s'exporten una a una amb les seves edicions desades i la marca d'aigua actual",
+      "lutCta": "Exporta LUT (.cube)",
+      "lutDone": "LUT desat a Baixades",
+      "masksHint": "Les màsques i els PNG transparents es desen a la galeria amb la foto",
+      "padBlack": "Negre",
+      "padWhite": "Blanc",
+      "scope": "Àmbit d'exportació",
+      "scopeCurrent": "Foto actual",
+      "scopeFolder": "Carpeta actual ({{n}} fotos)",
+      "signatureAnchor": "Posició de la signatura",
+      "templateSaved": "Configuració de marca d'aigua desada a la plantilla",
+      "upscaleFormatHint": "L'ampliació amb IA només admet JPEG/PNG/WebP/TIFF; es portarà a JPEG",
+      "wideGamutHint": "{{format}} no admet gama ampliada; es portarà a sRGB"
     },
     "filters": {
       "airy": "Aeri",

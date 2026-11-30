@@ -593,7 +593,21 @@
       "setDefault": "Predefinido",
       "signature": "Assinatura",
       "signaturePlaceholder": "CRYSTAL · Fotografia Pro",
-      "templates": "Modelos de marca de água"
+      "templates": "Modelos de marca de água",
+      "anchorFollow": "Seguir modelo",
+      "batchHint": "As fotos da pasta são exportadas uma a uma com suas edições salvas e a marca d'água atual",
+      "lutCta": "Exportar LUT (.cube)",
+      "lutDone": "LUT salvo em Downloads",
+      "masksHint": "Máscaras e PNGs transparentes são salvos na galeria junto à foto",
+      "padBlack": "Preto",
+      "padWhite": "Branco",
+      "scope": "Escopo de exportação",
+      "scopeCurrent": "Foto atual",
+      "scopeFolder": "Pasta atual ({{n}} fotos)",
+      "signatureAnchor": "Posição da assinatura",
+      "templateSaved": "Configuração de marca d'água salva no modelo",
+      "upscaleFormatHint": "O upscale por IA só suporta JPEG/PNG/WebP/TIFF; exportando como JPEG",
+      "wideGamutHint": "{{format}} não suporta gama ampla; exportando em sRGB"
     },
     "filters": {
       "airy": "Arejado",

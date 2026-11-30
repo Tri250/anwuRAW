@@ -571,7 +571,21 @@
       "setDefault": "Standard",
       "signature": "Signatur",
       "signaturePlaceholder": "CRYSTAL · Pro Fotografie",
-      "templates": "Wasserzeichen-Vorlagen"
+      "templates": "Wasserzeichen-Vorlagen",
+      "anchorFollow": "Vorlage folgen",
+      "batchHint": "Fotos im Ordner werden einzeln mit ihren gespeicherten Bearbeitungen und dem aktuellen Wasserzeichen exportiert",
+      "lutCta": "LUT exportieren (.cube)",
+      "lutDone": "LUT im Downloads-Ordner gespeichert",
+      "masksHint": "Maskenbilder und transparente PNGs werden mit dem Foto in die Galerie gespeichert",
+      "padBlack": "Schwarz",
+      "padWhite": "Weiß",
+      "scope": "Exportbereich",
+      "scopeCurrent": "Aktuelles Foto",
+      "scopeFolder": "Aktueller Ordner ({{n}} Fotos)",
+      "signatureAnchor": "Signaturposition",
+      "templateSaved": "Wasserzeichen-Konfiguration in Vorlage gespeichert",
+      "upscaleFormatHint": "KI-Hochskalieren unterstützt nur JPEG/PNG/WebP/TIFF; Export als JPEG",
+      "wideGamutHint": "{{format}} unterstützt keinen breiten Farbraum; Export als sRGB"
     },
     "filters": {
       "airy": "Luftig",

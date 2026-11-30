@@ -566,7 +566,21 @@
       "setDefault": "設為預設",
       "signature": "簽名文案",
       "signaturePlaceholder": "CRYSTAL · 專業攝影",
-      "templates": "浮水印範本"
+      "templates": "浮水印範本",
+      "anchorFollow": "跟隨範本",
+      "batchHint": "資料夾內照片按各自已儲存的編輯參數與目前浮水印逐張匯出",
+      "lutCta": "匯出 LUT (.cube)",
+      "lutDone": "LUT 已儲存至下載資料夾",
+      "masksHint": "遮色片圖與透明 PNG 將隨成品儲存至相簿",
+      "padBlack": "黑色",
+      "padWhite": "白色",
+      "scope": "匯出範圍",
+      "scopeCurrent": "目前照片",
+      "scopeFolder": "目前資料夾（{{n}} 張）",
+      "signatureAnchor": "簽名位置",
+      "templateSaved": "已儲存目前浮水印設定至範本",
+      "upscaleFormatHint": "AI 放大僅支援 JPEG/PNG/WebP/TIFF，將以 JPEG 匯出",
+      "wideGamutHint": "{{format}} 不支援廣色域，將以 sRGB 匯出"
     },
     "filters": {
       "airy": "日系",
