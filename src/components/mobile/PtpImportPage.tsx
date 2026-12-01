@@ -109,16 +109,12 @@ export default function PtpImportPage({
   useEffect(() => {
     if (!open) return;
     let disposed = false;
-    const promise = listen<{ handle: number; received: number; total: number }>(
-      'ptp-download-progress',
-      (event) => {
-        if (disposed || !mountedRef.current) return;
-        const { handle, received, total } = event.payload;
-        const pct =
-          total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : 0;
-        setProgressPct((prev) => ({ ...prev, [handle]: pct }));
-      },
-    );
+    const promise = listen<{ handle: number; received: number; total: number }>('ptp-download-progress', (event) => {
+      if (disposed || !mountedRef.current) return;
+      const { handle, received, total } = event.payload;
+      const pct = total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : 0;
+      setProgressPct((prev) => ({ ...prev, [handle]: pct }));
+    });
     return () => {
       disposed = true;
       void promise.then((unlisten) => unlisten());
@@ -364,7 +360,11 @@ export default function PtpImportPage({
             </button>
           </>
         )}
-        <button className="rounded-lg p-2 hover:bg-bg-secondary" onClick={onClose} aria-label={t('modals.confirm.cancel')}>
+        <button
+          className="rounded-lg p-2 hover:bg-bg-secondary"
+          onClick={onClose}
+          aria-label={t('modals.confirm.cancel')}
+        >
           <X size={20} />
         </button>
       </div>
@@ -451,85 +451,83 @@ export default function PtpImportPage({
               disabled={selected.size === 0 || batch !== null || downloadingHandle !== null}
             >
               {batch ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-              {batch
-                ? `${batch.done}/${batch.total}`
-                : t('ptp.downloadSelected', { count: selected.size })}
+              {batch ? `${batch.done}/${batch.total}` : t('ptp.downloadSelected', { count: selected.size })}
             </button>
           </div>
           <div className="flex-1 overflow-y-auto">
-          {objects.length === 0 && !loadingList && (
-            <div className="flex h-full items-center justify-center text-sm text-text-secondary">
-              {t('ptp.empty')}
-            </div>
-          )}
-          <ul className="divide-y divide-border-color/60">
-            {objects.map((obj) => (
-              <li key={obj.handle} className="flex items-center gap-3 px-4 py-2.5">
-                {!obj.isFolder && isImageLike(obj) && (
-                  <button
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                      selected.has(obj.handle) ? 'border-accent bg-accent text-button-text' : 'border-border-color'
-                    }`}
-                    onClick={() => toggleSelect(obj.handle)}
-                    aria-label={obj.name}
-                  >
-                    {selected.has(obj.handle) && <CheckCheck size={12} />}
-                  </button>
-                )}
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-bg-secondary text-text-secondary">
-                  {!obj.isFolder && thumbs[obj.handle] ? (
-                    thumbs[obj.handle] ? (
-                      <img src={thumbs[obj.handle]} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <ImageIcon size={18} className="opacity-40" />
-                    )
-                  ) : obj.isFolder ? (
-                    <Folder size={18} />
-                  ) : (
-                    <ImageIcon size={18} />
+            {objects.length === 0 && !loadingList && (
+              <div className="flex h-full items-center justify-center text-sm text-text-secondary">
+                {t('ptp.empty')}
+              </div>
+            )}
+            <ul className="divide-y divide-border-color/60">
+              {objects.map((obj) => (
+                <li key={obj.handle} className="flex items-center gap-3 px-4 py-2.5">
+                  {!obj.isFolder && isImageLike(obj) && (
+                    <button
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                        selected.has(obj.handle) ? 'border-accent bg-accent text-button-text' : 'border-border-color'
+                      }`}
+                      onClick={() => toggleSelect(obj.handle)}
+                      aria-label={obj.name}
+                    >
+                      {selected.has(obj.handle) && <CheckCheck size={12} />}
+                    </button>
                   )}
-                </span>
-                <button
-                  className="flex min-w-0 flex-1 flex-col items-start text-left"
-                  onClick={() => obj.isFolder && enterFolder(obj)}
-                >
-                  <span className="w-full truncate text-sm">{obj.name}</span>
-                  <span className="text-xs text-text-secondary">
-                    {obj.isFolder
-                      ? t('ptp.folder')
-                      : [formatSize(obj.size), obj.width > 0 ? `${obj.width}×${obj.height}` : '']
-                          .filter(Boolean)
-                          .join(' · ')}
-                  </span>
-                </button>
-                {!obj.isFolder && isImageLike(obj) && (
-                  <button
-                    className="shrink-0 rounded-lg p-2 text-accent hover:bg-bg-secondary disabled:opacity-50"
-                    onClick={() => void download(obj)}
-                    disabled={downloadingHandle !== null}
-                    aria-label={t('ptp.download')}
-                    title={
-                      downloadingHandle === obj.handle && progressPct[obj.handle] !== undefined
-                        ? `${progressPct[obj.handle]}%`
-                        : undefined
-                    }
-                  >
-                    {downloadingHandle === obj.handle ? (
-                      progressPct[obj.handle] !== undefined && progressPct[obj.handle] > 0 ? (
-                        <span className="w-[17px] text-center text-[10px] font-semibold tabular-nums">
-                          {progressPct[obj.handle]}%
-                        </span>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-bg-secondary text-text-secondary">
+                    {!obj.isFolder && thumbs[obj.handle] ? (
+                      thumbs[obj.handle] ? (
+                        <img src={thumbs[obj.handle]} alt="" className="h-full w-full object-cover" />
                       ) : (
-                        <Loader2 size={17} className="animate-spin" />
+                        <ImageIcon size={18} className="opacity-40" />
                       )
+                    ) : obj.isFolder ? (
+                      <Folder size={18} />
                     ) : (
-                      <Download size={17} />
+                      <ImageIcon size={18} />
                     )}
+                  </span>
+                  <button
+                    className="flex min-w-0 flex-1 flex-col items-start text-left"
+                    onClick={() => obj.isFolder && enterFolder(obj)}
+                  >
+                    <span className="w-full truncate text-sm">{obj.name}</span>
+                    <span className="text-xs text-text-secondary">
+                      {obj.isFolder
+                        ? t('ptp.folder')
+                        : [formatSize(obj.size), obj.width > 0 ? `${obj.width}×${obj.height}` : '']
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </span>
                   </button>
-                )}
-              </li>
-            ))}
-          </ul>
+                  {!obj.isFolder && isImageLike(obj) && (
+                    <button
+                      className="shrink-0 rounded-lg p-2 text-accent hover:bg-bg-secondary disabled:opacity-50"
+                      onClick={() => void download(obj)}
+                      disabled={downloadingHandle !== null}
+                      aria-label={t('ptp.download')}
+                      title={
+                        downloadingHandle === obj.handle && progressPct[obj.handle] !== undefined
+                          ? `${progressPct[obj.handle]}%`
+                          : undefined
+                      }
+                    >
+                      {downloadingHandle === obj.handle ? (
+                        progressPct[obj.handle] !== undefined && progressPct[obj.handle] > 0 ? (
+                          <span className="w-[17px] text-center text-[10px] font-semibold tabular-nums">
+                            {progressPct[obj.handle]}%
+                          </span>
+                        ) : (
+                          <Loader2 size={17} className="animate-spin" />
+                        )
+                      ) : (
+                        <Download size={17} />
+                      )}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}

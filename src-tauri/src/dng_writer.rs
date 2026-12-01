@@ -398,7 +398,7 @@ mod tests {
         assert_eq!(parsed.bits, vec![16, 16, 16]);
         assert_eq!(parsed.dng_version, [1, 4, 0, 0]);
         assert_eq!(parsed.calibration_light, 21);
-        assert_eq!(parsed.strip.1, 2 * 1 * 6);
+        assert_eq!(parsed.strip.1, 2 * 6);
         // ColorMatrix1 first element ≈ 3.2406; AsShotNeutral = 1.0.
         assert!((parsed.color_matrix1[0] - 3.2406).abs() < 1e-3);
         assert!((parsed.as_shot_neutral[0] - 1.0).abs() < 1e-6);

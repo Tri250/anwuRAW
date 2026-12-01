@@ -2748,21 +2748,27 @@ function FxPanel() {
     lutPressStart.current = null;
   }, []);
 
-  const startLutPress = useCallback((entry: LutEntry, e: React.PointerEvent) => {
-    lutLongPressFired.current = false;
-    clearLutPress();
-    lutPressStart.current = { x: e.clientX, y: e.clientY };
-    lutPressTimer.current = window.setTimeout(() => {
-      lutPressTimer.current = null;
-      lutLongPressFired.current = true;
-      setLutSheet(entry);
-    }, 450);
-  }, [clearLutPress]);
+  const startLutPress = useCallback(
+    (entry: LutEntry, e: React.PointerEvent) => {
+      lutLongPressFired.current = false;
+      clearLutPress();
+      lutPressStart.current = { x: e.clientX, y: e.clientY };
+      lutPressTimer.current = window.setTimeout(() => {
+        lutPressTimer.current = null;
+        lutLongPressFired.current = true;
+        setLutSheet(entry);
+      }, 450);
+    },
+    [clearLutPress],
+  );
 
-  const moveLutPress = useCallback((e: React.PointerEvent) => {
-    const start = lutPressStart.current;
-    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) clearLutPress();
-  }, [clearLutPress]);
+  const moveLutPress = useCallback(
+    (e: React.PointerEvent) => {
+      const start = lutPressStart.current;
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) clearLutPress();
+    },
+    [clearLutPress],
+  );
 
   useEffect(
     () => () => {

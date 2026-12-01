@@ -1,11 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Info, Loader2, Pipette, X } from 'lucide-react';
-import {
-  haptic,
-  summarizeExif,
-  useHslProbeStore,
-} from './crystalShared';
+import { haptic, summarizeExif, useHslProbeStore } from './crystalShared';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { pushExitLayer, removeExitLayer } from '../../utils/androidBackRegistry';
@@ -47,8 +43,7 @@ export default function CrystalInspectSheet({
   if (!open) return null;
 
   const exif = summarizeExif((selected?.exif ?? null) as Record<string, unknown> | null);
-  const dims =
-    selected?.width && selected?.height ? `${selected.width}×${selected.height}` : '';
+  const dims = selected?.width && selected?.height ? `${selected.width}×${selected.height}` : '';
   const fileName = selected?.path.split(/[\\/]/).pop() ?? '';
 
   const rows: Array<{ label: string; value: string }> = [

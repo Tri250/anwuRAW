@@ -480,7 +480,6 @@ pub fn parse_virtual_path(virtual_path: &str) -> (PathBuf, PathBuf) {
 
     let sidecar_path = source_path.with_file_name(sidecar_filename);
     (source_path, sidecar_path)
-
 }
 
 /// 合并类管线（HDR / 全景 / 焦距堆栈）共用的源图读取：

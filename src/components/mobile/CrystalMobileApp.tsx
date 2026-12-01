@@ -82,11 +82,7 @@ function CrystalTopBar({
       </div>
       {/* P2-3: 检视套件入口（收敛为顶栏单一 Info 按钮） */}
       {onInspect && (
-        <button
-          className="cx-inspect-btn"
-          onClick={onInspect}
-          aria-label={t('crystal.inspect.title')}
-        >
+        <button className="cx-inspect-btn" onClick={onInspect} aria-label={t('crystal.inspect.title')}>
           <Info size={17} />
         </button>
       )}

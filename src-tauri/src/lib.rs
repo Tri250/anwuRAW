@@ -2029,9 +2029,9 @@ async fn save_collage(base64_data: String, first_path_str: String) -> Result<Str
 
     #[cfg(not(target_os = "android"))]
     {
-        let parent_dir = first_path
-            .parent()
-            .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
+        let parent_dir = first_path.parent().ok_or_else(|| {
+            "Could not determine parent directory of the first image.".to_string()
+        })?;
         let stem = first_path
             .file_stem()
             .and_then(|s| s.to_str())

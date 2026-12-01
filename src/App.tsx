@@ -449,13 +449,9 @@ function App() {
         const uris = await invoke<string[]>('poll_android_pending_share_uris');
         if (disposed || !uris.length) return;
         const { supportedTypes: types } = useSettingsStore.getState();
-        const allowed = new Set(
-          [...(types?.nonRaw || []), ...(types?.raw || [])].map((e: string) => e.toLowerCase()),
-        );
+        const allowed = new Set([...(types?.nonRaw || []), ...(types?.raw || [])].map((e: string) => e.toLowerCase()));
         const resolved = await Promise.all(
-          uris.map((u) =>
-            invoke<string>('resolve_android_content_uri_name', { uriStr: u }).catch(() => u),
-          ),
+          uris.map((u) => invoke<string>('resolve_android_content_uri_name', { uriStr: u }).catch(() => u)),
         );
         const valid = uris.filter((_, i) => {
           const ext = resolved[i].split('.').pop()?.toLowerCase() || '';

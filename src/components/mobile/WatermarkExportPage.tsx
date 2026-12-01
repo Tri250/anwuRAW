@@ -201,7 +201,11 @@ export default function WatermarkExportPage({
   const pad = prefs.exportPad ?? null;
   const resizeValid = !!resize && Number.isFinite(resize.value) && resize.value >= 64;
   const padValid =
-    !!pad && Number.isFinite(pad.ratioWidth) && pad.ratioWidth > 0 && Number.isFinite(pad.ratioHeight) && pad.ratioHeight > 0;
+    !!pad &&
+    Number.isFinite(pad.ratioWidth) &&
+    pad.ratioWidth > 0 &&
+    Number.isFinite(pad.ratioHeight) &&
+    pad.ratioHeight > 0;
   const colorSpace = prefs.exportColorSpace ?? 'srgb';
   // 广色域 ICC 仅 JPEG/PNG/TIFF 承载，其余格式后端自动回落 sRGB（与桌面同语义）
   const wideGamutSupported = WIDE_GAMUT_BACKENDS.includes(fmt.backend);
@@ -406,9 +410,10 @@ export default function WatermarkExportPage({
       preserveFolders: false,
       destinationType: 'customFolder',
       subfolder: '',
-      resize: resizeValid && resize
-        ? { mode: resize.mode, value: Math.round(resize.value), dontEnlarge: resize.dontEnlarge }
-        : null,
+      resize:
+        resizeValid && resize
+          ? { mode: resize.mode, value: Math.round(resize.value), dontEnlarge: resize.dontEnlarge }
+          : null,
       pad: padValid && pad ? { ratioWidth: pad.ratioWidth, ratioHeight: pad.ratioHeight, color: pad.color } : null,
       stripGps: prefs.stripGps ?? true,
       exportMasks: prefs.exportMasks ?? false,
@@ -897,7 +902,11 @@ export default function WatermarkExportPage({
               onChange={(v) =>
                 updatePrefs({
                   exportResize: v
-                    ? { mode: resize?.mode ?? 'longEdge', value: resize?.value ?? 2048, dontEnlarge: resize?.dontEnlarge ?? true }
+                    ? {
+                        mode: resize?.mode ?? 'longEdge',
+                        value: resize?.value ?? 2048,
+                        dontEnlarge: resize?.dontEnlarge ?? true,
+                      }
                     : null,
                 })
               }
@@ -949,7 +958,11 @@ export default function WatermarkExportPage({
               onChange={(v) =>
                 updatePrefs({
                   exportPad: v
-                    ? { ratioWidth: pad?.ratioWidth ?? 3, ratioHeight: pad?.ratioHeight ?? 2, color: pad?.color ?? '#FFFFFF' }
+                    ? {
+                        ratioWidth: pad?.ratioWidth ?? 3,
+                        ratioHeight: pad?.ratioHeight ?? 2,
+                        color: pad?.color ?? '#FFFFFF',
+                      }
                     : null,
                 })
               }

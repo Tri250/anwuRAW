@@ -7,26 +7,26 @@
 
 ## 1. 显影顺序（develop_internal 实际顺序）
 
-| # | 步骤 | 说明 / 代码锚点 |
-|---|------|----------------|
-| 1 | 取消检查 | `check_cancel()`（加载取消令牌） |
-| 2 | `RawSource` + decoder | `rawler::get_decoder(&source)` |
-| 3 | `decoder.raw_image()` | 原始解码：CFA/线性数据 + `crop_area` / `active_area` |
-| 4 | 方向元数据 | `metadata_orientation`（EXIF Orientation → `Orientation`） |
-| 5 | 线性格式判定 | `is_linear_raw_format`（LinearRaw/线性 DNG 等跳过 Demosaic） |
-| 6 | linear_mode 分支 | `gamma`(ungamma+calib) / `skip_calib` / `gamma_skip_calib` / 默认 linear(仅 calib) |
-| 7 | 白黑级记录 | 记录原 white/black level；whitelevel 全部改写为 `u32::MAX`（后续重标定） |
-| 8 | RawDevelop 步骤裁剪 | 剔除 `SRgb`、`Calibrate`（应用侧自行做 sRGB/校准）；线性格式再剔除 `Demosaic`；fast_demosaic 时 `demosaic_algorithm = Speed` |
-| 9 | WB 系数 | `neutralize_wb_if_multiexposure`（多曝光合成时中性化） |
-| 10 | `CameraToSrgb` 构造 | `(apply_calibration \|\| !is_linear_format)` 时构造（DNG 色彩矩阵路径） |
-| 11 | `cfa_white_balance` | 非 linear 且有校准时计算 CFA 级 WB；存在则剔除 `CropDefault` 步骤 |
-| 12 | `develop_intermediate` | rawler 主显影（CropDefault/Demosaic/WB/线性化，按 retained steps） |
-| 13 | 相机→sRGB | `cfa_balance.is_none()` 且有 `camera_to_srgb` 时 `camera_to_srgb.apply` |
-| 14 | 重标定 | `rescale_factor = (u32::MAX - black) / (white - black)`，线性值重标定 |
-| 15 | 高光余量 | fast 路径 clamp 8.0（8× headroom，预览高光决策与导出 1000× 恢复一致）；完整路径 clamp 1000.0 |
-| 16 | 逐像素处理 | Monochrome / ThreeColor(cfa) / ThreeColor(camera_to_srgb) 三分支：重标定 + （线性格式且 apply_ungamma 时 `srgb_to_linear`）+ clamp |
-| 17 | crop | `default_crop(crop_area, active_area, raw_dim, dim)` → `Region` |
-| 18 | 返回 | `apply_orientation(developed, orientation)`（`develop_raw_image` 中执行） |
+| #   | 步骤                   | 说明 / 代码锚点                                                                                                                    |
+| --- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 取消检查               | `check_cancel()`（加载取消令牌）                                                                                                   |
+| 2   | `RawSource` + decoder  | `rawler::get_decoder(&source)`                                                                                                     |
+| 3   | `decoder.raw_image()`  | 原始解码：CFA/线性数据 + `crop_area` / `active_area`                                                                               |
+| 4   | 方向元数据             | `metadata_orientation`（EXIF Orientation → `Orientation`）                                                                         |
+| 5   | 线性格式判定           | `is_linear_raw_format`（LinearRaw/线性 DNG 等跳过 Demosaic）                                                                       |
+| 6   | linear_mode 分支       | `gamma`(ungamma+calib) / `skip_calib` / `gamma_skip_calib` / 默认 linear(仅 calib)                                                 |
+| 7   | 白黑级记录             | 记录原 white/black level；whitelevel 全部改写为 `u32::MAX`（后续重标定）                                                           |
+| 8   | RawDevelop 步骤裁剪    | 剔除 `SRgb`、`Calibrate`（应用侧自行做 sRGB/校准）；线性格式再剔除 `Demosaic`；fast_demosaic 时 `demosaic_algorithm = Speed`       |
+| 9   | WB 系数                | `neutralize_wb_if_multiexposure`（多曝光合成时中性化）                                                                             |
+| 10  | `CameraToSrgb` 构造    | `(apply_calibration \|\| !is_linear_format)` 时构造（DNG 色彩矩阵路径）                                                            |
+| 11  | `cfa_white_balance`    | 非 linear 且有校准时计算 CFA 级 WB；存在则剔除 `CropDefault` 步骤                                                                  |
+| 12  | `develop_intermediate` | rawler 主显影（CropDefault/Demosaic/WB/线性化，按 retained steps）                                                                 |
+| 13  | 相机→sRGB              | `cfa_balance.is_none()` 且有 `camera_to_srgb` 时 `camera_to_srgb.apply`                                                            |
+| 14  | 重标定                 | `rescale_factor = (u32::MAX - black) / (white - black)`，线性值重标定                                                              |
+| 15  | 高光余量               | fast 路径 clamp 8.0（8× headroom，预览高光决策与导出 1000× 恢复一致）；完整路径 clamp 1000.0                                       |
+| 16  | 逐像素处理             | Monochrome / ThreeColor(cfa) / ThreeColor(camera_to_srgb) 三分支：重标定 + （线性格式且 apply_ungamma 时 `srgb_to_linear`）+ clamp |
+| 17  | crop                   | `default_crop(crop_area, active_area, raw_dim, dim)` → `Region`                                                                    |
+| 18  | 返回                   | `apply_orientation(developed, orientation)`（`develop_raw_image` 中执行）                                                          |
 
 ## 2. 与内嵌预览的关系
 

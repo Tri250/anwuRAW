@@ -72,7 +72,7 @@ pub fn sanitize_paths_in_str(input: &str) -> String {
     let mut i = 0usize;
     while i < bytes.len() {
         if is_path_start(
-            &input.as_bytes(),
+            input.as_bytes(),
             input.char_indices().nth(i).map(|(b, _)| b).unwrap_or(0),
         ) {
             // Try to consume a path-like run of chars.

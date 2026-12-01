@@ -148,62 +148,65 @@ export default function CrystalPreview({
   const [probeMark, setProbeMark] = useState<{ x: number; y: number } | null>(null);
   const { setAdjustments } = useCrystalAdjust();
 
-  const runProbe = useCallback(async (clientX: number, clientY: number) => {
-    const img = imgRef.current;
-    if (!img) return;
-    const rect = img.getBoundingClientRect();
-    const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-    const u = clamp01((clientX - rect.left) / Math.max(rect.width, 1));
-    const v = clamp01((clientY - rect.top) / Math.max(rect.height, 1));
-    const store = useHslProbeStore.getState();
-    const mode = store.mode;
-    store.setSampling(true);
-    try {
-      if (mode === 'wb') {
-        /* 白平衡吸管（调色 100% 修复）：单击点周围取 ~10% 小方域，后端按当前
-         * 调整栈渲染后做中性灰推导——与桌面 ImageCanvas.applyWbPick 同命令
-         * sample_white_balance；picked Kelvin/色调经 toRelativeWhiteBalance 换算
-         * 写回 temperature/tint 相对滑杆（无 as-shot 基线时不写，与桌面一致）。 */
-        const half = 0.05;
-        const corners = [
-          { x: clamp01(u - half), y: clamp01(v - half) },
-          { x: clamp01(u + half), y: clamp01(v - half) },
-          { x: clamp01(u + half), y: clamp01(v + half) },
-          { x: clamp01(u - half), y: clamp01(v + half) },
-        ];
-        const sample = await invoke<{ temperature: number; tint: number }>(Invokes.SampleWhiteBalance, {
-          corners,
-          jsAdjustments: useEditorStore.getState().adjustments,
-        });
-        const asShot = useEditorStore.getState().selectedImage?.asShotWhiteBalance;
-        if (asShot) {
-          const picked = { temperature: sample.temperature, tint: sample.tint };
-          setAdjustments((prev) => withRelativeWhiteBalance(prev, toRelativeWhiteBalance(asShot, picked)));
+  const runProbe = useCallback(
+    async (clientX: number, clientY: number) => {
+      const img = imgRef.current;
+      if (!img) return;
+      const rect = img.getBoundingClientRect();
+      const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+      const u = clamp01((clientX - rect.left) / Math.max(rect.width, 1));
+      const v = clamp01((clientY - rect.top) / Math.max(rect.height, 1));
+      const store = useHslProbeStore.getState();
+      const mode = store.mode;
+      store.setSampling(true);
+      try {
+        if (mode === 'wb') {
+          /* 白平衡吸管（调色 100% 修复）：单击点周围取 ~10% 小方域，后端按当前
+           * 调整栈渲染后做中性灰推导——与桌面 ImageCanvas.applyWbPick 同命令
+           * sample_white_balance；picked Kelvin/色调经 toRelativeWhiteBalance 换算
+           * 写回 temperature/tint 相对滑杆（无 as-shot 基线时不写，与桌面一致）。 */
+          const half = 0.05;
+          const corners = [
+            { x: clamp01(u - half), y: clamp01(v - half) },
+            { x: clamp01(u + half), y: clamp01(v - half) },
+            { x: clamp01(u + half), y: clamp01(v + half) },
+            { x: clamp01(u - half), y: clamp01(v + half) },
+          ];
+          const sample = await invoke<{ temperature: number; tint: number }>(Invokes.SampleWhiteBalance, {
+            corners,
+            jsAdjustments: useEditorStore.getState().adjustments,
+          });
+          const asShot = useEditorStore.getState().selectedImage?.asShotWhiteBalance;
+          if (asShot) {
+            const picked = { temperature: sample.temperature, tint: sample.tint };
+            setAdjustments((prev) => withRelativeWhiteBalance(prev, toRelativeWhiteBalance(asShot, picked)));
+          }
+        } else {
+          const sample = await invoke<{
+            r: number;
+            g: number;
+            b: number;
+            hue: number;
+            saturation: number;
+            lightness: number;
+          }>('sample_point_color', { u, v, jsAdjustments: useEditorStore.getState().adjustments });
+          store.setResult(sample);
         }
-      } else {
-        const sample = await invoke<{
-          r: number;
-          g: number;
-          b: number;
-          hue: number;
-          saturation: number;
-          lightness: number;
-        }>('sample_point_color', { u, v, jsAdjustments: useEditorStore.getState().adjustments });
-        store.setResult(sample);
+        const cRect = containerRef.current?.getBoundingClientRect();
+        if (cRect) {
+          setProbeMark({ x: clientX - cRect.left, y: clientY - cRect.top });
+          if (probeMarkTimer.current !== null) window.clearTimeout(probeMarkTimer.current);
+          probeMarkTimer.current = window.setTimeout(() => setProbeMark(null), 900);
+        }
+        haptic(10);
+      } catch (err) {
+        console.error('[crystal] probe failed:', err);
+      } finally {
+        store.disarm();
       }
-      const cRect = containerRef.current?.getBoundingClientRect();
-      if (cRect) {
-        setProbeMark({ x: clientX - cRect.left, y: clientY - cRect.top });
-        if (probeMarkTimer.current !== null) window.clearTimeout(probeMarkTimer.current);
-        probeMarkTimer.current = window.setTimeout(() => setProbeMark(null), 900);
-      }
-      haptic(10);
-    } catch (err) {
-      console.error('[crystal] probe failed:', err);
-    } finally {
-      store.disarm();
-    }
-  }, [setAdjustments]);
+    },
+    [setAdjustments],
+  );
 
   /* P0-2: 1:1 视口金字塔 —— 手势结束上报视口并触发 ROI 重渲染与 hi-fi 补丁 */
   const mobileRoiVersion = useEditorStore((s) => s.mobileRoiVersion);
@@ -775,7 +778,11 @@ export default function CrystalPreview({
             // P1-3: 探针 armed 时单击被取样消费（不参与双击缩放判定）
             lastTap.current = null;
             void runProbe(e.clientX, e.clientY);
-          } else if (prev && now - prev.t < DOUBLE_TAP_MS && dist(prev, { x: e.clientX, y: e.clientY }) < TAP_SLOP * 2) {
+          } else if (
+            prev &&
+            now - prev.t < DOUBLE_TAP_MS &&
+            dist(prev, { x: e.clientX, y: e.clientY }) < TAP_SLOP * 2
+          ) {
             lastTap.current = null;
             haptic(8);
             if (transformRef.current.scale > 1.01) {
@@ -1098,7 +1105,9 @@ export default function CrystalPreview({
       )}
 
       {/* P1-3: HSL 探针取样点标记（屏幕坐标，不随舞台变换；veil 仅视觉提示不拦截指针） */}
-      {probeMark && !compare && <div className="cx-probe-mark" style={{ left: probeMark.x, top: probeMark.y }} aria-hidden />}
+      {probeMark && !compare && (
+        <div className="cx-probe-mark" style={{ left: probeMark.x, top: probeMark.y }} aria-hidden />
+      )}
       {probeArmed && !compare && <div className="cx-probe-veil" aria-hidden />}
 
       {/* P2 前后对比：原图 | 效果 分割滑杆；C-2 缩放结构见 onComparePointerDown 注释 */}

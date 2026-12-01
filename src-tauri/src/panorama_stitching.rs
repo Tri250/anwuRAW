@@ -7,7 +7,6 @@ use image::{DynamicImage, GenericImageView, GrayImage, Rgb32FImage};
 use nalgebra::Matrix3;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::fs;
 use std::io::Cursor;
 use std::path::Path;
 use std::time::Instant;

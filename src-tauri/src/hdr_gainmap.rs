@@ -79,7 +79,7 @@ impl GainMapMetadata {
         format!("{v:.4}")
     }
 
-    pub fn to_xmp(&self) -> String {
+    pub fn to_xmp(self) -> String {
         let base = if self.base_rendition_is_hdr {
             "True"
         } else {
@@ -127,16 +127,17 @@ gm:HDRCapacityMax=\"{}\" gm:BaseRenditionIsHDR=\"{}\"/>\
         if !xmp.contains("xmlns:gm=") {
             return None;
         }
-        let mut meta = GainMapMetadata::default();
-        meta.gain_map_min = Self::parse_val(xmp, "GainMapMin")?;
-        meta.gain_map_max = Self::parse_val(xmp, "GainMapMax")?;
-        meta.gamma = Self::parse_val(xmp, "Gamma").unwrap_or(1.0);
-        meta.offset_sdr = Self::parse_val(xmp, "OffsetSDR").unwrap_or(GAIN_OFFSET);
-        meta.offset_hdr = Self::parse_val(xmp, "OffsetHDR").unwrap_or(GAIN_OFFSET);
-        meta.hdr_capacity_min = Self::parse_val(xmp, "HDRCapacityMin").unwrap_or(0.0);
-        meta.hdr_capacity_max =
-            Self::parse_val(xmp, "HDRCapacityMax").unwrap_or(DEFAULT_HDR_CAPACITY);
-        meta.base_rendition_is_hdr = xmp.contains("gm:BaseRenditionIsHDR=\"True\"");
+        let mut meta = GainMapMetadata {
+            gain_map_min: Self::parse_val(xmp, "GainMapMin")?,
+            gain_map_max: Self::parse_val(xmp, "GainMapMax")?,
+            gamma: Self::parse_val(xmp, "Gamma").unwrap_or(1.0),
+            offset_sdr: Self::parse_val(xmp, "OffsetSDR").unwrap_or(GAIN_OFFSET),
+            offset_hdr: Self::parse_val(xmp, "OffsetHDR").unwrap_or(GAIN_OFFSET),
+            hdr_capacity_min: Self::parse_val(xmp, "HDRCapacityMin").unwrap_or(0.0),
+            hdr_capacity_max: Self::parse_val(xmp, "HDRCapacityMax")
+                .unwrap_or(DEFAULT_HDR_CAPACITY),
+            base_rendition_is_hdr: xmp.contains("gm:BaseRenditionIsHDR=\"True\""),
+        };
         if meta.gamma <= 0.0 {
             meta.gamma = 1.0;
         }
@@ -213,7 +214,7 @@ pub fn tone_map_hdr_to_sdr(
         let mut sdr = [0u8; 3];
         for c in 0..3 {
             let compressed = luma + (lin[c] - luma) * chroma_scale;
-            let normalized = (compressed / ref_white).max(0.0).min(1.0);
+            let normalized = (compressed / ref_white).clamp(0.0, 1.0);
             let mapped = normalized.powf(exponent);
             let encoded = linear_to_srgb(mapped).clamp(0.0, 1.0);
             sdr[c] = (encoded * 255.0 + 0.5) as u8;

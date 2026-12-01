@@ -161,53 +161,6 @@ pub async fn get_preview_exposure_baseline(
     .map_err(|e| format!("Task execution failed: {}", e))?
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn solid_image(v: u8) -> DynamicImage {
-        DynamicImage::ImageRgb8(image::ImageBuffer::from_fn(64, 64, |_, _| {
-            image::Rgb([v, v, v])
-        }))
-    }
-
-    #[test]
-    fn median_u8_basic() {
-        assert_eq!(median_u8(&[]), 0.0);
-        assert_eq!(median_u8(&[7]), 7.0);
-        assert_eq!(median_u8(&[1, 2, 3, 4]), 2.5);
-        assert_eq!(median_u8(&[9, 1, 5, 5, 3]), 5.0);
-    }
-
-    #[test]
-    fn suggested_ev_anchors() {
-        // Equal medians → 0 EV.
-        assert!(suggested_ev_from_medians(100.0, 100.0).abs() < 1e-6);
-        // Raw twice as dark as embedded → +1 EV.
-        assert!((suggested_ev_from_medians(50.0, 100.0) - 1.0).abs() < 1e-4);
-        // Degenerate inputs → 0.
-        assert_eq!(suggested_ev_from_medians(0.0, 100.0), 0.0);
-        // Clamp at ±3 EV.
-        assert!((suggested_ev_from_medians(1.0, 100.0) - 3.0).abs() < 1e-4);
-        assert!((suggested_ev_from_medians(100.0, 1.0) + 3.0).abs() < 1e-4);
-    }
-
-    #[test]
-    fn downsample_luma_128_shape_and_value() {
-        let luma = downsample_luma_128(&solid_image(100));
-        assert_eq!(luma.len(), 128 * 128);
-        assert!(luma.iter().all(|&v| (v as i32 - 100).abs() <= 1));
-        // Channel weighting: pure green reads brighter than pure blue.
-        let green = DynamicImage::ImageRgb8(image::ImageBuffer::from_fn(32, 32, |_, _| {
-            image::Rgb([0, 255, 0])
-        }));
-        let blue = DynamicImage::ImageRgb8(image::ImageBuffer::from_fn(32, 32, |_, _| {
-            image::Rgb([0, 0, 255])
-        }));
-        assert!(downsample_luma_128(&green)[0] > downsample_luma_128(&blue)[0]);
-    }
-}
-
 fn is_linear_raw_format(raw_image: &RawImage) -> bool {
     matches!(
         raw_image.photometric,
@@ -752,4 +705,51 @@ pub fn get_fast_demosaic_scale_factor(
         }
     }
     1.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn solid_image(v: u8) -> DynamicImage {
+        DynamicImage::ImageRgb8(image::ImageBuffer::from_fn(64, 64, |_, _| {
+            image::Rgb([v, v, v])
+        }))
+    }
+
+    #[test]
+    fn median_u8_basic() {
+        assert_eq!(median_u8(&[]), 0.0);
+        assert_eq!(median_u8(&[7]), 7.0);
+        assert_eq!(median_u8(&[1, 2, 3, 4]), 2.5);
+        assert_eq!(median_u8(&[9, 1, 5, 5, 3]), 5.0);
+    }
+
+    #[test]
+    fn suggested_ev_anchors() {
+        // Equal medians → 0 EV.
+        assert!(suggested_ev_from_medians(100.0, 100.0).abs() < 1e-6);
+        // Raw twice as dark as embedded → +1 EV.
+        assert!((suggested_ev_from_medians(50.0, 100.0) - 1.0).abs() < 1e-4);
+        // Degenerate inputs → 0.
+        assert_eq!(suggested_ev_from_medians(0.0, 100.0), 0.0);
+        // Clamp at ±3 EV.
+        assert!((suggested_ev_from_medians(1.0, 100.0) - 3.0).abs() < 1e-4);
+        assert!((suggested_ev_from_medians(100.0, 1.0) + 3.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn downsample_luma_128_shape_and_value() {
+        let luma = downsample_luma_128(&solid_image(100));
+        assert_eq!(luma.len(), 128 * 128);
+        assert!(luma.iter().all(|&v| (v as i32 - 100).abs() <= 1));
+        // Channel weighting: pure green reads brighter than pure blue.
+        let green = DynamicImage::ImageRgb8(image::ImageBuffer::from_fn(32, 32, |_, _| {
+            image::Rgb([0, 255, 0])
+        }));
+        let blue = DynamicImage::ImageRgb8(image::ImageBuffer::from_fn(32, 32, |_, _| {
+            image::Rgb([0, 0, 255])
+        }));
+        assert!(downsample_luma_128(&green)[0] > downsample_luma_128(&blue)[0]);
+    }
 }

@@ -379,15 +379,6 @@ fn import_android_lut(source: &str) -> anyhow::Result<()> {
 /// 与 RawLab `vltCoordinate` 的坐标映射互逆，网格尺寸恒为 17³。
 const VLT_GRID_SIZE: u32 = 17;
 
-/// 判定文件是否为 Panasonic VLT：`.vlt` 扩展名（与 RawLab detectFormat 一致）。
-fn is_vlt_path(path_str: &str) -> bool {
-    Path::new(path_str)
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|e| e.eq_ignore_ascii_case("vlt"))
-        .unwrap_or(false)
-}
-
 fn parse_cube(reader: impl BufRead, is_vlt: bool) -> anyhow::Result<Lut> {
     let mut size: Option<u32> = None;
     let mut data: Vec<f32> = Vec::new();
@@ -609,8 +600,7 @@ fn normalize_vlt_grid(mut lut: Lut) -> Lut {
     let mut src = std::mem::take(&mut lut.data);
     let mut dst = vec![0.0f32; src.len()];
 
-    for axis in 0..3usize {
-        let stride = strides[axis];
+    for (axis, &stride) in strides.iter().enumerate() {
         let cross_stride = 3 * stride;
         let others: Vec<usize> = (0..3).filter(|d| *d != axis).collect();
         for v in 0..n {
@@ -1565,7 +1555,7 @@ mod tests {
         for idx in 0..n {
             let expected = idx as f32 / 16.0;
             // 沿 r 轴取样，三个通道各自验证。
-            let i = (0 * n * n + 0 * n + idx) * 3;
+            let i = idx * 3;
             assert!((lut.data[i] - expected).abs() < 1e-6, "r 网格点 {}", idx);
             assert!((lut.data[i + 1] - 0.0).abs() < 1e-6);
             // b 轴端点与中点

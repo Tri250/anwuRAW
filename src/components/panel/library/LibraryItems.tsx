@@ -71,11 +71,14 @@ function useTouchContextMenu() {
     }, 450);
   }, []);
 
-  const onPointerMove = useCallback((e: any) => {
-    const s = startRef.current;
-    if (!s) return;
-    if (Math.abs(e.clientX - s.x) > 10 || Math.abs(e.clientY - s.y) > 10) clearTimer();
-  }, [clearTimer]);
+  const onPointerMove = useCallback(
+    (e: any) => {
+      const s = startRef.current;
+      if (!s) return;
+      if (Math.abs(e.clientX - s.x) > 10 || Math.abs(e.clientY - s.y) > 10) clearTimer();
+    },
+    [clearTimer],
+  );
 
   const touchPointerHandlers = {
     onPointerMove,

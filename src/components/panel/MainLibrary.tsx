@@ -573,9 +573,7 @@ export default function MainLibrary(props: MainLibraryProps) {
               <Text variant={TextVariants.headline}>{t('library.header.selectItems')}</Text>
               {/* Android 长按 → 右键菜单（LibraryItems useTouchContextMenu）：
                   多选 + 长按菜单 = 批量效率/合并操作入口 */}
-              <Text className="text-xs opacity-60 truncate">
-                {t('library.header.selectionHint')}
-              </Text>
+              <Text className="text-xs opacity-60 truncate">{t('library.header.selectionHint')}</Text>
             </div>
             <div className="flex items-center gap-3 shrink-0">
               {props.multiSelectedPaths.length < props.imageList.length && (

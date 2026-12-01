@@ -946,8 +946,7 @@ export default function SettingsPanel({
     useFullDpiRendering: appSettings?.useFullDpiRendering ?? false,
     // P0-1: 前端缺省值与后端 AppSettings::default 保持一致（Android 默认尝试
     // GPU compute 预览，探测失败由后端自动回退 CPU；Linux 维持默认关闭）。
-    useWgpuRenderer:
-      appSettings?.useWgpuRenderer ?? (osPlatform === 'linux' ? false : true),
+    useWgpuRenderer: appSettings?.useWgpuRenderer ?? (osPlatform === 'linux' ? false : true),
     // 自检修复：前端缺省值与后端 AppSettings::default 的 Android 分档保持一致
     // （缩略图线程 2、图像缓存 2GB），避免 Android 上未显式设置时 UI 显示与
     // 后端实际生效值不一致。
@@ -1501,7 +1500,9 @@ export default function SettingsPanel({
                             checked={appSettings?.enableFolderImageCounts ?? false}
                             id="folder-image-counts-toggle"
                             label={t('settings.general.showImageCounts')}
-                            onChange={(checked) => onSettingsChange({ ...appSettings, enableFolderImageCounts: checked })}
+                            onChange={(checked) =>
+                              onSettingsChange({ ...appSettings, enableFolderImageCounts: checked })
+                            }
                           />
                         </SettingItem>
                       )}

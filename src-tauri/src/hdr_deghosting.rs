@@ -9,7 +9,6 @@ use crate::panorama_stitching::{Feature, KeyPoint, Match};
 use crate::panorama_utils::{processing, stitching};
 use image::{DynamicImage, GenericImageView, Rgb32FImage};
 use nalgebra::{Matrix2, Matrix3, Point2};
-use std::fs;
 use std::path::Path;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};

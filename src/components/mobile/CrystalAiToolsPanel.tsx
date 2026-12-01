@@ -268,7 +268,8 @@ export default function CrystalAiToolsPanel() {
     prevDownloadRef.current = aiDownloadStatus;
     if (was && !aiDownloadStatus) void refreshInventory();
   }, [aiDownloadStatus, refreshInventory]);
-  const panelModels = modelInventory?.models.filter((m) => (PANEL_MODEL_ROLES as readonly string[]).includes(m.role)) ?? [];
+  const panelModels =
+    modelInventory?.models.filter((m) => (PANEL_MODEL_ROLES as readonly string[]).includes(m.role)) ?? [];
   const panelMissing = panelModels.filter((m) => !m.installedBytes);
   const ensureReady = Boolean(modelInventory) && !ensureBusy && panelMissing.length > 0 && !aiDownloadStatus;
   const runEnsureModels = useCallback(async () => {

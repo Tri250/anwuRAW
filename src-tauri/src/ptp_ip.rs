@@ -77,7 +77,7 @@ fn read_packet(stream: &mut TcpStream) -> Result<(u32, Vec<u8>), String> {
         .read_exact(&mut len_buf)
         .map_err(|e| format!("PTP/IP connection lost while reading packet header: {e}"))?;
     let len = u32::from_le_bytes(len_buf) as usize;
-    if len < 8 || len > MAX_PACKET_LEN {
+    if !(8..=MAX_PACKET_LEN).contains(&len) {
         return Err(format!("Invalid PTP/IP packet length {len}."));
     }
     let mut body = vec![0u8; len - 4];
@@ -433,13 +433,12 @@ impl PtpSession {
                             .map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
                         received += (payload.len() - 8) as u64;
                     }
-                    if let Some(total) = expected_total {
-                        if received > total {
-                            file.set_len(total).map_err(|e| {
-                                format!("Failed to truncate {}: {e}", tmp.display())
-                            })?;
-                            received = total;
-                        }
+                    if let Some(total) = expected_total
+                        && received > total
+                    {
+                        file.set_len(total)
+                            .map_err(|e| format!("Failed to truncate {}: {e}", tmp.display()))?;
+                        received = total;
                     }
                 }
                 PT_OPERATION_RSP => {
@@ -513,12 +512,11 @@ fn connect_session(host: &str) -> Result<PtpSession, String> {
         configure_stream(&mut stream);
         let mut evt_payload = Vec::with_capacity(4);
         evt_payload.extend_from_slice(&connection_number.to_le_bytes());
-        if write_packet(&mut stream, PT_INIT_EVT_REQ, &evt_payload).is_ok() {
-            if let Ok((etype, _)) = read_packet(&mut stream) {
-                if etype == PT_INIT_EVT_ACK {
-                    evt = Some(stream);
-                }
-            }
+        if write_packet(&mut stream, PT_INIT_EVT_REQ, &evt_payload).is_ok()
+            && let Ok((etype, _)) = read_packet(&mut stream)
+            && etype == PT_INIT_EVT_ACK
+        {
+            evt = Some(stream);
         }
     }
 
@@ -723,8 +721,8 @@ pub fn ptp_ip_discover(timeout_ms: Option<u64>) -> Result<Vec<String>, String> {
     use std::net::UdpSocket;
 
     let timeout = Duration::from_millis(timeout_ms.unwrap_or(2500).clamp(500, 8000));
-    let socket = UdpSocket::bind(("0.0.0.0", 0))
-        .map_err(|e| format!("Failed to bind UDP socket: {}", e))?;
+    let socket =
+        UdpSocket::bind(("0.0.0.0", 0)).map_err(|e| format!("Failed to bind UDP socket: {}", e))?;
     socket
         .set_read_timeout(Some(Duration::from_millis(400)))
         .map_err(|e| format!("Failed to set read timeout: {}", e))?;
