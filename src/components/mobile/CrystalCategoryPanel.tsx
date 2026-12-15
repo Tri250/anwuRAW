@@ -176,10 +176,26 @@ interface MatchOutcome {
 /* D-PT-03：GenerateAiFaceMask 响应经 useAiMasking 合并进 subMask.parameters，
  * faceCount/containersApplied 为本轮后端新增（旧后端缺失 → null，按旧逻辑处理）。 */
 const readFaceMeta = (container: { subMasks: Array<{ parameters?: Record<string, unknown> }> } | null) => {
-  const p = container?.subMasks[0]?.parameters;
+  // PT-1 口径统一：meta 写在匹配 retouchKind 的子蒙版上，多子蒙版容器不能只读 [0]。
+  const p =
+    container?.subMasks.find((sm) => sm.parameters?.faceCount !== undefined)?.parameters ??
+    container?.subMasks[0]?.parameters;
   return {
     faceCount: typeof p?.faceCount === 'number' && Number.isFinite(p.faceCount) ? p.faceCount : null,
     containersApplied: typeof p?.containersApplied === 'boolean' ? p.containersApplied : null,
+  };
+};
+
+/* 美型值读写必须落在同一子蒙版上：宿主为多子蒙版容器（跨设备 sidecar）时，
+ * 优先认领已承载 liquify 的子蒙版，否则回落 subMasks[0]，避免读写错位
+ * （写 [0]、读别的子蒙版 → 滑杆显示与生效值不一致）。 */
+type LiquifyCarrier = { id?: string; parameters?: Record<string, unknown> };
+
+const liquifyParamsOf = (container: { subMasks: LiquifyCarrier[] } | null) => {
+  const sm = container?.subMasks.find((s) => s.parameters?.liquify) ?? container?.subMasks[0];
+  return {
+    subMaskId: sm?.id,
+    values: (sm?.parameters?.liquify ?? {}) as { slimFace?: number; jawline?: number },
   };
 };
 
@@ -1608,6 +1624,13 @@ function PortraitPanel() {
   const [unifyBusy, setUnifyBusy] = useState(false);
   const [blurBusy, setBlurBusy] = useState(false);
   const [oneTapBusy, setOneTapBusy] = useState(false);
+  // 并发锁用 ref：state 只在事件之间 flush，快速连点（移动端低性能 WebView）
+  // 在同一事件批次内会读到旧闭包值而重复进入——表现为重复建容器/重复推理。
+  // state 保留用于 UI（转圈/禁用），锁本身以 ref 为准。
+  const opBusyRef = useRef<string | null>(null);
+  const unifyBusyRef = useRef(false);
+  const blurBusyRef = useRef(false);
+  const oneTapBusyRef = useRef(false);
   const liquifyTimerRef = useRef<number | null>(null);
   // PT-3：「图片未就绪」toast 节流（滑杆连续触发时避免刷屏）
   const notReadyToastAtRef = useRef(0);
@@ -1653,7 +1676,7 @@ function PortraitPanel() {
       op: RetouchOp,
       opts?: { suppressFailureToast?: boolean },
     ): Promise<{ ok: boolean; faceCount: number | null; containersApplied: boolean | null } | null> => {
-      if (opBusy) return null;
+      if (opBusyRef.current) return null;
       if (findContainerByKind(op.kind)) {
         // 自检修复（人像-切换关闭）：瓦片关闭此前直接 removeContainerByKind，
         // 不清理该容器承载的美型补丁——美型宿主选取兼容旧数据时可落到带
@@ -1661,6 +1684,7 @@ function PortraitPanel() {
         removeOperator(op);
         return null;
       }
+      opBusyRef.current = op.kind;
       setOpBusy(op.kind);
       try {
         // 闭环修复（人像-激活）：人脸识别依赖后端已加载原图，图片未就绪时点击
@@ -1699,7 +1723,7 @@ function PortraitPanel() {
         await handleGenerateAiFaceMask(subMask.id, op.parts, { silent: true });
         const latest = useEditorStore.getState().adjustments;
         const created = (latest.masks || []).find((c) => c.id === containerId);
-        if (created && !created.subMasks[0]?.parameters?.maskDataBase64) {
+        if (created && !created.subMasks.some((sm) => Boolean(sm.parameters?.maskDataBase64))) {
           // 审计修复（人像）：识别失败（无人脸/模型缺失/取消）时移除刚建的空容器，
           // 否则面板残留一个"无蒙版"的算子开关——开关看似生效、强度滑杆可拖但毫无效果。
           // 二轮补充：容器已被用户在生成期间手动移除（或已切图）时不误报失败、不重复清理。
@@ -1715,7 +1739,9 @@ function PortraitPanel() {
       } catch {
         // 异常路径同样清理可能已入库的容器（识别调用抛错时机不固定）
         const latest = useEditorStore.getState().adjustments;
-        const created = (latest.masks || []).find((c) => c.subMasks?.[0]?.parameters?.retouchKind === op.kind);
+        const created = (latest.masks || []).find((c) =>
+          c.subMasks.some((sm) => sm.parameters?.retouchKind === op.kind),
+        );
         if (created) {
           setAdjustments((prev) => ({
             ...prev,
@@ -1727,17 +1753,25 @@ function PortraitPanel() {
         toast.error(t('crystal.ai.maskFailed'));
         return null;
       } finally {
+        opBusyRef.current = null;
         setOpBusy(null);
       }
     },
-    [findContainerByKind, handleGenerateAiFaceMask, opBusy, removeOperator, setAdjustments, t],
+    [findContainerByKind, handleGenerateAiFaceMask, removeOperator, setAdjustments, t],
   );
 
   /* 统一肤色：复用桌面 ComputeSkinUnify，结果写入磨皮容器 colorGrading.global。 */
   const handleUnifySkin = useCallback(async () => {
+    if (unifyBusyRef.current) return;
     const container = findContainerByKind('smoothing');
+    if (!container) return;
     const img = useEditorStore.getState().selectedImage;
-    if (!container || !img) return;
+    // 自检修复（人像-反馈闭环）：容器存在但无选中图时静默 return 会被感知为死键
+    if (!img) {
+      toast.info(t('crystal.aiRecommend.notReady'));
+      return;
+    }
+    unifyBusyRef.current = true;
     setUnifyBusy(true);
     try {
       // 闭环修复（人像-激活）：统一肤色读原图像素，图片未就绪时先等待，
@@ -1794,6 +1828,7 @@ function PortraitPanel() {
       console.error('Skin unify failed:', e);
       toast.error(t('crystal.portrait.unifyFailed'));
     } finally {
+      unifyBusyRef.current = false;
       setUnifyBusy(false);
     }
   }, [findContainerByKind, setAdjustments, t]);
@@ -1810,17 +1845,19 @@ function PortraitPanel() {
    * faceCount===0（或仅全局生效）→ globalOnly；识别失败 → failed；
    * faceCount>=3 → multiFace；其余维持现有成功文案（unifyDone）。 */
   const oneTapPortrait = useCallback(async () => {
-    if (oneTapBusy) return;
+    if (oneTapBusyRef.current) return;
+    oneTapBusyRef.current = true;
     setOneTapBusy(true);
     try {
       const adj = useEditorStore.getState().adjustments;
       applyPatch({
-        lumaNoiseReduction: Math.max(Number(adj.lumaNoiseReduction ?? 0), 22),
+        // 下限保底 + 上限 clamp 100：与其余项同域，避免滑杆可表示域被推出
+        lumaNoiseReduction: Math.min(100, Math.max(Number(adj.lumaNoiseReduction ?? 0), 22)),
         clarity: Math.max(-100, Math.min(100, Number(adj.clarity ?? 0) + 8)),
         dehaze: Math.max(-100, Math.min(100, Number(adj.dehaze ?? 0) + 6)),
         temperature: Math.max(-100, Math.min(100, Number(adj.temperature ?? 0) + 4)),
         vibrance: Math.max(-100, Math.min(100, Number(adj.vibrance ?? 0) + 8)),
-        glowAmount: Math.max(Number(adj.glowAmount ?? 0), 18),
+        glowAmount: Math.min(100, Math.max(Number(adj.glowAmount ?? 0), 18)),
       });
       const smoothingOp = RETOUCH_OPS.find((op) => op.kind === 'smoothing');
       if (smoothingOp && !findContainerByKind('smoothing')) {
@@ -1836,13 +1873,14 @@ function PortraitPanel() {
           toast.info(t(PORTRAIT_TOAST_KEYS.multiFace));
         }
       }
-      if (findContainerByKind('smoothing')?.subMasks[0]?.parameters?.maskDataBase64) {
+      if (findContainerByKind('smoothing')?.subMasks.some((sm) => Boolean(sm.parameters?.maskDataBase64))) {
         await handleUnifySkin();
       }
     } finally {
+      oneTapBusyRef.current = false;
       setOneTapBusy(false);
     }
-  }, [applyPatch, findContainerByKind, handleUnifySkin, oneTapBusy, runOperator, t]);
+  }, [applyPatch, findContainerByKind, handleUnifySkin, runOperator, t]);
 
   /* 美型（瘦脸/下颌线）：值存宿主 AiFace 容器 submask.parameters.liquify（与桌面一致），
    * 防抖 600ms 调 GenerateFaceLiquifyPatch → aiPatches upsert；双 0 自动移除补丁。 */
@@ -1860,48 +1898,54 @@ function PortraitPanel() {
       return;
     }
     if (useEditorStore.getState().selectedImage?.path !== imgPath) return;
-    const liq = (host.subMasks[0]?.parameters?.liquify ?? {}) as { slimFace?: number; jawline?: number };
+    const liq = liquifyParamsOf(host).values;
     const slim = liq.slimFace ?? 0;
     const jaw = liq.jawline ?? 0;
     const patchId = `face-liquify-${host.id}`;
-    const existing = (main.adjustments.aiPatches || []).find((p) => p.id === patchId);
+    // 审计修复（人像-并发）：existing 此前取自 awaitImageReady 之前的快照，
+    // 生成期间再次触发会判定「不存在」而 append 同 id 补丁（重复 isLoading
+    // 残留、patchData 被覆盖）。判定一律走函数式 prev；双 0 清理改为幂等
+    // filter，无需前置快照。
     if (slim <= 0 && jaw <= 0) {
-      if (existing) {
-        useEditorStore.getState().patchesSentToBackend.delete(patchId);
-        setAdjustments((prev) => ({
-          ...prev,
-          aiPatches: (prev.aiPatches || []).filter((p) => p.id !== patchId),
-        }));
-      }
+      useEditorStore.getState().patchesSentToBackend.delete(patchId);
+      setAdjustments((prev) => ({
+        ...prev,
+        aiPatches: (prev.aiPatches || []).filter((p) => p.id !== patchId),
+      }));
       return;
     }
     const gen = ++liquifyGenRef.current;
-    setAdjustments((prev) => ({
-      ...prev,
-      aiPatches: existing
-        ? (prev.aiPatches || []).map((p) => (p.id === patchId ? { ...p, isLoading: true } : p))
-        : [
-            ...(prev.aiPatches || []),
-            {
-              id: patchId,
-              invert: false,
-              isLoading: true,
-              name: t('editor.masks.retouch.faceLiquify'),
-              patchData: null,
-              prompt: '',
-              subMasks: [
-                {
-                  ...createSubMask(Mask.Liquify, {
-                    width: main.selectedImage?.width ?? 1000,
-                    height: main.selectedImage?.height ?? 1000,
-                  }),
-                  parameters: { radiusX: 0, radiusY: 0 },
-                },
-              ],
-              visible: true,
-            },
-          ],
-    }));
+    setAdjustments((prev) => {
+      const patches = prev.aiPatches || [];
+      const exists = patches.some((p) => p.id === patchId);
+      const img = useEditorStore.getState().selectedImage;
+      return {
+        ...prev,
+        aiPatches: exists
+          ? patches.map((p) => (p.id === patchId ? { ...p, isLoading: true } : p))
+          : [
+              ...patches,
+              {
+                id: patchId,
+                invert: false,
+                isLoading: true,
+                name: t('editor.masks.retouch.faceLiquify'),
+                patchData: null,
+                prompt: '',
+                subMasks: [
+                  {
+                    ...createSubMask(Mask.Liquify, {
+                      width: img?.width ?? 1000,
+                      height: img?.height ?? 1000,
+                    }),
+                    parameters: { radiusX: 0, radiusY: 0 },
+                  },
+                ],
+                visible: true,
+              },
+            ],
+      };
+    });
     try {
       const patchJson: string = await invoke(Invokes.GenerateFaceLiquifyPatch, {
         jsAdjustments: getTransformAdjustments(main.adjustments),
@@ -1956,8 +2000,9 @@ function PortraitPanel() {
         }
         return;
       }
-      const liq = (host.subMasks[0]?.parameters?.liquify ?? {}) as { slimFace?: number; jawline?: number };
-      updateSubMaskParameters(host.id, host.subMasks[0].id, { liquify: { ...liq, [key]: v } });
+      const { subMaskId, values: liq } = liquifyParamsOf(host);
+      if (!subMaskId) return;
+      updateSubMaskParameters(host.id, subMaskId, { liquify: { ...liq, [key]: v } });
       if (liquifyTimerRef.current) window.clearTimeout(liquifyTimerRef.current);
       liquifyTimerRef.current = window.setTimeout(() => void runFaceLiquify(), 600);
     },
@@ -1967,7 +2012,6 @@ function PortraitPanel() {
   /* 背景虚化 —— 复用桌面 Effects 链路（generate_full_image_depth_map
    * → lensBlurDepthMap + lensBlurEnabled/Amount），深度图驱动真实管线虚化。 */
   const runBgBlur = useCallback(async () => {
-    if (blurBusy) return;
     const { adjustments: adj } = useEditorStore.getState();
     if (adj.lensBlurEnabled) {
       applyPatch({ lensBlurEnabled: false });
@@ -1979,11 +2023,14 @@ function PortraitPanel() {
       applyPatch({ lensBlurEnabled: true, lensBlurAmount: adj.lensBlurAmount || 50 });
       return;
     }
+    // 生成路径并发锁（ref）：快速连点不会并发推理同一张深度图。
+    if (blurBusyRef.current) return;
     // 审计修复（人像-跨图）：深度图生成期间切图则丢弃结果，避免旧图的深度图
     // 写入新图 adjustments 后被「复用已识别深度图」路径误用（与特效面板同守卫）。
     // 守卫置于 busy 置位之前：早退不得跳过 finally 复位（否则瓦片永久禁用）。
     const startPath = useEditorStore.getState().selectedImage?.path;
     if (!startPath) return;
+    blurBusyRef.current = true;
     setBlurBusy(true);
     // D-FX-01：深度图生成 busy 共享文案（无内联槽位，以固定 id toast 呈现，完成后 dismiss）
     toast.info(t(FX_DEPTH_BUSY_KEY), { toastId: DEPTH_BUSY_TOAST_ID, autoClose: false });
@@ -2005,15 +2052,13 @@ function PortraitPanel() {
       }
     } finally {
       toast.dismiss(DEPTH_BUSY_TOAST_ID);
+      blurBusyRef.current = false;
       setBlurBusy(false);
     }
-  }, [applyPatch, blurBusy, t]);
+  }, [applyPatch, t]);
 
   const liquifyHost = findLiquifyHost();
-  const liquifyValues = (liquifyHost?.subMasks[0]?.parameters?.liquify ?? {}) as {
-    slimFace?: number;
-    jawline?: number;
-  };
+  const liquifyValues = liquifyParamsOf(liquifyHost).values;
 
   return (
     <PanelShell titleKey="crystal.categories.portrait" icon={User}>
@@ -2089,7 +2134,7 @@ function PortraitPanel() {
       {RETOUCH_OPS.map((op) => {
         const container = findContainerByKind(op.kind);
         if (!container) return null;
-        const ready = Boolean(container.subMasks[0]?.parameters?.maskDataBase64);
+        const ready = container.subMasks.some((sm) => Boolean(sm.parameters?.maskDataBase64));
         const strength = Math.max(0, Math.min(100, op.inv(container.adjustments as Record<string, unknown>)));
         return (
           <div key={`sec-${op.kind}`} className="mb-1">

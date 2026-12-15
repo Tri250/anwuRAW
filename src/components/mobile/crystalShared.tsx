@@ -786,10 +786,15 @@ export function useCrystalAiMasks() {
 
   // 按精修算子 kind 查找容器（与桌面 parameters.retouchKind 约定同源），
   // 使磨皮/牙齿/眼部多个 AiFace 容器可并存互不覆盖。
+  // PT-1 口径统一：遍历所有子蒙版而非只看 subMasks[0]——与同文件 findContainer /
+  // maskReady 的 .some 口径一致；多子蒙版容器（跨设备 sidecar / 后续扩展）
+  // 会被误判为「算子未开启」，进而重复建容器、滑杆不渲染、关闭时定位失败。
   const findContainerByKind = useCallback((kind: string): AiContainer | null => {
     const { adjustments } = useEditorStore.getState();
     return (
-      (adjustments.masks || []).find((c: MaskContainer) => c.subMasks[0]?.parameters?.retouchKind === kind) || null
+      (adjustments.masks || []).find((c: MaskContainer) =>
+        c.subMasks.some((sm: SubMask) => sm.parameters?.retouchKind === kind),
+      ) || null
     );
   }, []);
 
@@ -855,14 +860,20 @@ export function useCrystalAiMasks() {
     const aiFaces = (adjustments.masks || []).filter((c: MaskContainer) =>
       c.subMasks.some((sm: SubMask) => sm.type === Mask.AiFace),
     );
-    const marked = aiFaces.find((c: MaskContainer) => c.subMasks[0]?.parameters?.isLiquifyHost === true);
+    const marked = aiFaces.find((c: MaskContainer) =>
+      c.subMasks.some((sm: SubMask) => sm.parameters?.isLiquifyHost === true),
+    );
     if (marked) return marked;
     const holder = aiFaces.find((c: MaskContainer) => {
-      const liq = c.subMasks[0]?.parameters?.liquify as { slimFace?: number; jawline?: number } | undefined;
-      return Boolean(liq && ((liq.slimFace ?? 0) > 0 || (liq.jawline ?? 0) > 0));
+      return c.subMasks.some((sm: SubMask) => {
+        const liq = sm.parameters?.liquify as { slimFace?: number; jawline?: number } | undefined;
+        return Boolean(liq && ((liq.slimFace ?? 0) > 0 || (liq.jawline ?? 0) > 0));
+      });
     });
     if (holder) return holder;
-    return aiFaces.find((c: MaskContainer) => !c.subMasks[0]?.parameters?.retouchKind) ?? null;
+    // 「无算子」容器：所有子蒙版都不带 retouchKind（而非只看 subMasks[0]），
+    // 否则多子蒙版容器会被误当候选，把 liquify 值写进算子容器。
+    return aiFaces.find((c: MaskContainer) => c.subMasks.every((sm: SubMask) => !sm.parameters?.retouchKind)) ?? null;
   }, []);
 
   /* 新建独立美型宿主：parts=faceSkin，不参与任何算子开关，也不触发表情识别
